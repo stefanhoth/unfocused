@@ -191,6 +191,16 @@ public final class UnfocusedDatabase: Sendable {
         table.add(column: "agent", .text)
       }
     }
+    migrator.registerMigration("v11-slack-identifiers") { db in
+      // "slack:<workspace>/<conversation>[/<thread>]" loses its workspace, so a slack:// link and a
+      // copied link name the same spot the same way.
+      try db.execute(
+        sql: """
+          UPDATE anchor SET identifier = 'slack:' || substr(identifier, instr(identifier, '/') + 1)
+          WHERE identifier LIKE 'slack:%/%'
+          """
+      )
+    }
     return migrator
   }()
 }

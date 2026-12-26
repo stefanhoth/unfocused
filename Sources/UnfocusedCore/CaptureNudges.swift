@@ -89,8 +89,8 @@ extension Anchor {
       return "folder:" + (String(identifier.dropFirst(5)) as NSString).deletingLastPathComponent
     }
     if identifier.hasPrefix("slack:") {
-      // slack:<workspace>/<channel>[/<thread>] → the conversation.
-      return identifier.split(separator: "/").prefix(2).joined(separator: "/")
+      // slack:<conversation>[/<thread>] → the conversation.
+      return identifier.split(separator: "/").first.map(String.init)
     }
     return nil
   }

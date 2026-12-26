@@ -31,13 +31,9 @@ public struct AgentCall: Sendable, Equatable, Codable {
   }
 
   /// The name is sent by the Agent, so it is trimmed, stripped of control characters and capped.
-  private static func clean(_ name: String?) -> String {
-    let flattened = String(
-      String.UnicodeScalarView((name ?? "").unicodeScalars.map { $0.properties.generalCategory == .control ? " " : $0 })
-    )
-    let trimmed = String(flattened.trimmingCharacters(in: .whitespaces).prefix(maxAgentLength))
-      .trimmingCharacters(in: .whitespaces)
-    return trimmed.isEmpty ? unknownAgent : trimmed
+  static func clean(_ name: String?) -> String {
+    let cleaned = AgentText.clean(name ?? "", maxLength: maxAgentLength)
+    return cleaned.isEmpty ? unknownAgent : cleaned
   }
 }
 

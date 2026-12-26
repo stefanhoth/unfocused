@@ -38,7 +38,7 @@ struct MessageAnchorTests {
         "https://acme.slack.com/archives/C024BE91L/p1700000000123456?thread_ts=1699999999.000100&cid=C024BE91L"
       )
     )
-    #expect(root.identifier == "slack:acme/C024BE91L/1699999999.000100")
+    #expect(root.identifier == "slack:C024BE91L/1699999999.000100")
     #expect(reply.identifier == root.identifier)
     #expect(reply.source == .app("com.tinyspeck.slackmacgap"))
     #expect(reply.title == "Slack thread in acme")
@@ -47,7 +47,7 @@ struct MessageAnchorTests {
   @Test("a Slack channel link is the conversation")
   func slackChannel() throws {
     let anchor = try #require(Anchor.slackLink("https://acme.slack.com/archives/C024BE91L"))
-    #expect(anchor.identifier == "slack:acme/C024BE91L")
+    #expect(anchor.identifier == "slack:C024BE91L")
   }
 
   @Test("other links aren't Slack Anchors")

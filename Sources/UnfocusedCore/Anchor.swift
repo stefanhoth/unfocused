@@ -5,6 +5,8 @@ public enum Source: Hashable, Sendable {
   case safari
   case chrome
   case firefox
+  /// A web page from a link, not from a browser the user had open. Opens in the default browser.
+  case web
   /// Any other app, by bundle identifier. Its Anchors only reopen the app.
   case app(String)
 
@@ -14,6 +16,7 @@ public enum Source: Hashable, Sendable {
     case .safari: "safari"
     case .chrome: "chrome"
     case .firefox: "firefox"
+    case .web: "web"
     case .app(let bundleID): "app:\(bundleID)"
     }
   }
@@ -23,6 +26,7 @@ public enum Source: Hashable, Sendable {
     case "safari": self = .safari
     case "chrome": self = .chrome
     case "firefox": self = .firefox
+    case "web": self = .web
     default: self = .app(String(stored.dropFirst("app:".count)))
     }
   }
