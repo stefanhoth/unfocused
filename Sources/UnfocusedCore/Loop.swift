@@ -61,14 +61,31 @@ public enum LoopChange: String, Sendable, CaseIterable {
   /// Stored as "dropped", the term's earlier name, so existing history stays valid.
   case letGo = "dropped"
   case reopened
+  /// An Anchor was added to an existing Loop. Anchors given at Capture are part of `captured`.
+  case anchorAdded
+}
+
+/// Who made a change to a Loop (ADR 0008).
+public enum ChangeOrigin: Hashable, Sendable {
+  case user
+  /// An Agent, by the name it gave itself.
+  case agent(String)
+
+  /// The Agent's name, or `nil` when the user made the change.
+  public var agentName: String? {
+    if case .agent(let name) = self { return name }
+    return nil
+  }
 }
 
 public struct LoopEvent: Hashable, Sendable {
   public let change: LoopChange
   public let at: Date
+  public let origin: ChangeOrigin
 
-  public init(change: LoopChange, at: Date) {
+  public init(change: LoopChange, at: Date, origin: ChangeOrigin = .user) {
     self.change = change
     self.at = at
+    self.origin = origin
   }
 }

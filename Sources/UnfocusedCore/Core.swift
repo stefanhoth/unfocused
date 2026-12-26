@@ -156,14 +156,7 @@ public final class Core: Sendable {
     let now = time.now
     try database.writer.write { db in
       guard try LoopRecord.fetchOne(db, key: loopID.uuidString) != nil else { throw CoreError.loopNotFound }
-      let exists =
-        try AnchorRecord
-        .filter(Column("loopId") == loopID.uuidString && Column("identifier") == anchor.identifier)
-        .fetchCount(db) > 0
-      guard !exists else { return }
-      var record = AnchorRecord(loopID: loopID, anchor: anchor, addedAt: now)
-      try record.insert(db)
-      try Self.markEdited(loopID, at: now, db)
+      try Self.addAnchor(anchor, to: loopID, by: .user, at: now, db)
     }
   }
 
@@ -264,6 +257,26 @@ public final class Core: Sendable {
   }
 
   // MARK: Helpers
+
+  /// Adds an Anchor and records it in the Loop's history. Only the user's own addition is an edit,
+  /// and so Engagement; an Agent's is bookkeeping (ADR 0008). Returns `false`, changing nothing,
+  /// when the Loop already has an Anchor at that spot.
+  @discardableResult
+  static func addAnchor(_ anchor: Anchor, to loopID: UUID, by origin: ChangeOrigin, at now: Date, _ db: Database)
+    throws -> Bool
+  {
+    let exists =
+      try AnchorRecord
+      .filter(Column("loopId") == loopID.uuidString && Column("identifier") == anchor.identifier)
+      .fetchCount(db) > 0
+    guard !exists else { return false }
+    var record = AnchorRecord(loopID: loopID, anchor: anchor, addedAt: now)
+    try record.insert(db)
+    var event = LoopEventRecord(loopID: loopID, change: .anchorAdded, at: now, origin: origin)
+    try event.insert(db)
+    if origin == .user { try markEdited(loopID, at: now, db) }
+    return true
+  }
 
   private func change(_ loopID: UUID, from allowed: Set<LoopState>, to target: LoopState, recording change: LoopChange)
     throws

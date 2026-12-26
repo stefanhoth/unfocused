@@ -2,27 +2,6 @@ import Foundation
 import Testing
 import UnfocusedCore
 
-/// A temporary folder with a database path inside it, removed afterwards.
-private struct Scratch {
-  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-  var url: URL { folder.appendingPathComponent("data").appendingPathComponent("unfocused.sqlite") }
-  func cleanUp() { try? FileManager.default.removeItem(at: folder) }
-
-  func exists(_ suffix: String = "") -> Bool {
-    FileManager.default.fileExists(atPath: url.path + suffix)
-  }
-
-  /// Runs SQL against the file with the system `sqlite3`, like a different build would.
-  func sql(_ statement: String) throws {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
-    process.arguments = [url.path, statement]
-    try process.run()
-    process.waitUntilExit()
-    #expect(process.terminationStatus == 0)
-  }
-}
-
 @Suite("UnfocusedDatabase.openReadOnly")
 struct ReadOnlyDatabaseTests {
   @Test("a path with no file or folder fails with 'open unfocused once' and creates nothing")

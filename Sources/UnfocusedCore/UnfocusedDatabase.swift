@@ -185,6 +185,12 @@ public final class UnfocusedDatabase: Sendable {
         table.primaryKey(["identifier", "loopId"])
       }
     }
+    migrator.registerMigration("v10-event-origin") { db in
+      // Existing events have no Agent: they are the user's.
+      try db.alter(table: "loopEvent") { table in
+        table.add(column: "agent", .text)
+      }
+    }
     return migrator
   }()
 }

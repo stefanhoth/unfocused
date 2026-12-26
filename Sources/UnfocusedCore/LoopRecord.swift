@@ -64,11 +64,14 @@ struct LoopEventRecord: Codable, FetchableRecord, MutablePersistableRecord {
   var loopId: String
   var change: String
   var at: Double
+  /// The Agent that made the change; `nil` when the user did.
+  var agent: String?
 
-  init(loopID: UUID, change: LoopChange, at: Date) {
+  init(loopID: UUID, change: LoopChange, at: Date, origin: ChangeOrigin = .user) {
     self.loopId = loopID.uuidString
     self.change = change.rawValue
     self.at = at.timeIntervalSince1970
+    self.agent = origin.agentName
   }
 
   mutating func didInsert(_ inserted: InsertionSuccess) {
@@ -76,7 +79,11 @@ struct LoopEventRecord: Codable, FetchableRecord, MutablePersistableRecord {
   }
 
   var event: LoopEvent {
-    LoopEvent(change: LoopChange(rawValue: change) ?? .captured, at: Date(timeIntervalSince1970: at))
+    LoopEvent(
+      change: LoopChange(rawValue: change) ?? .captured,
+      at: Date(timeIntervalSince1970: at),
+      origin: agent.map(ChangeOrigin.agent) ?? .user
+    )
   }
 }
 

@@ -287,6 +287,7 @@ extension LoopChange {
     case .closed: "Closed"
     case .letGo: "Let go"
     case .reopened: "Reopened"
+    case .anchorAdded: "Anchor added"
     }
   }
 }

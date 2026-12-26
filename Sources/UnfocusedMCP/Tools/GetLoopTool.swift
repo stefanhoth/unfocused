@@ -38,8 +38,9 @@ public struct GetLoopTool: MCPTool {
     fields["history"] = .array(
       try core.history(for: id).map {
         [
-          "change": .string($0.change == .letGo ? "let_go" : $0.change.rawValue),
+          "change": .string($0.change.name),
           "at": .string(ISO8601.string($0.at)),
+          "by": .string($0.origin.agentName ?? "user"),
         ]
       }
     )
