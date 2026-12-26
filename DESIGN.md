@@ -36,7 +36,7 @@ Glass is for floating chrome only. Anything with a lot of text to read (windows,
 
 - **Top to bottom:** search field (cursor in it), a chip for where you are (app icon and title), then a list/detail split, then the key hints.
 - **Nothing is selected** when the panel opens. ↓ selects the first Loop; typing selects the best match. With nothing selected, ↩ does nothing.
-- **Rows:** title, aging mark, Loose End or follow-up line, how long ago it was last worked on ("now", "5m", "3h", "2d", "3w"), and a **You're here** badge when the window in front is one of the Loop's Anchors.
+- **Rows:** title, aging mark, Loose End or follow-up line, how long ago it was last worked on ("now", "5m", "3h", "2d", "3w"), and a **You're here** badge when the window in front is one of the Loop's Anchors (not a Coarse Anchor, ADR 0009).
 - **Detail of the selected Loop** (what you need to get back in): title, "Last worked on …", Where I left off as readable text in its own box, Loose End line, "Last seen in …", the Loop's actions as keycaps, People, Anchors with app icons.
 - **Footer:** only panel-wide keys. ↑↓ Choose, ⌘↩ Capture new, ⌥↩ Add here (when a window is in front and a Loop is selected), @ Person, esc Hide.
 - **With the mouse:** a click on a row selects it, a double-click Focuses it. Clicking a keycap hint does what its key does. The cursor stays in the field.
@@ -101,7 +101,7 @@ Glass is for floating chrome only. Anything with a lot of text to read (windows,
 
 ### Switch Focus banner
 
-- After 3 minutes without a break in another Open Loop's Anchor: "Looks like you're on <Loop>", with Switch Focus (prominent) and Not now. It never takes the keyboard. Not now silences it until the Focus changes.
+- After 3 minutes without a break in another Open Loop's Anchor (not a Coarse Anchor, ADR 0009): "Looks like you're on <Loop>", with Switch Focus (prominent) and Not now. It never takes the keyboard. Not now silences it until the Focus changes.
 
 ### Tie-off
 

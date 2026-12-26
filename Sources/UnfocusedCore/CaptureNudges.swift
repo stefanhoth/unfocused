@@ -81,7 +81,9 @@ extension Core {
 extension Anchor {
   /// The place two Loops share to count as related: a website, a folder, a Slack conversation.
   /// `nil` for app windows: the same app is too broad, and the same window is the same Anchor.
+  /// `nil` for Coarse Anchors too, which never match another Loop's Anchor (ADR 0009).
   var relatedPlace: String? {
+    guard !isCoarse else { return nil }
     if identifier.hasPrefix("web:") { return place }
     if identifier.hasPrefix("file:") {
       return "folder:" + (String(identifier.dropFirst(5)) as NSString).deletingLastPathComponent
