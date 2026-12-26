@@ -513,6 +513,7 @@ struct PanelView: View {
               VStack(alignment: .leading, spacing: 2) {
                 Text(loop.title).lineLimit(1)
                 LooseEndNote(aging: model.aging[loop.id])
+                ViaMark(loop: loop)
               }
               Spacer()
               if loop.id == existingLoop?.id {

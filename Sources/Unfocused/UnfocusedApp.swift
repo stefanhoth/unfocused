@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UnfocusedChangeSignal
 import UnfocusedCore
 
 @main
@@ -158,6 +159,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
   private var recorder: ActivityRecorder?
   private var banner: SwitchBannerController?
   private var editor: EditLoopController?
+  /// Refreshes after `unfocused-mcp` wrote to the database (ADR 0008).
+  private var changeObservation: ChangeSignal.Observation?
 
   func applicationWillFinishLaunching(_ notification: Notification) {
     // Menu bar only: no Dock icon, also when run unbundled via `swift run`.
@@ -193,6 +196,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
       }
       recorder.onFocusInterrupted = { [weak model] in model?.refresh() }
       model.endStaleFocus()
+      changeObservation = ChangeSignal.observe { [weak model] in
+        // Delivered on the main queue.
+        MainActor.assumeIsolated { model?.refresh() }
+      }
       environment.log.info("Launched, database ready")
     } catch {
       Log(category: "app", file: nil).error("Startup failed: \(error)")
@@ -207,6 +214,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     guard let model, !model.activateSavedHotKey() else { return }
     // First launch with a taken hotkey: ask for another one right away.
     show(.settings)
+  }
+
+  func applicationWillTerminate(_ notification: Notification) {
+    changeObservation = nil
   }
 
   /// Opens the main window at `section`.

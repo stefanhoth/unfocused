@@ -19,7 +19,7 @@ Update with `brew upgrade --cask unfocused`. Builds aren't notarized yet (ADR 00
 
 ## Agent access
 
-An **Agent** (Claude, ChatGPT, a local model: an app you chose, usually driven by an AI model) can read your Loops through `unfocused-mcp`, a small program that ships inside the app and speaks the Model Context Protocol over stdio. It only reads; it can't change anything, and it needs no macOS permission.
+An **Agent** (Claude, ChatGPT, a local model: an app you chose, usually driven by an AI model) can read your Loops through `unfocused-mcp`, a small program that ships inside the app and speaks the Model Context Protocol over stdio. It only reads, unless you also let it Capture Loops for you ([below](#let-an-agent-capture-loops)). It needs no macOS permission.
 
 1. Install unfocused and open it once, so it has data.
 2. In **Settings → Agent access**, turn on **Let Agents read my Loops**. Nothing is shared until you do. **Let Agents read my Activity** is a second switch, also off by default, because window titles, pages and conversations reveal far more than Loops. Turning a switch off applies on the next request, even to an Agent that is already connected.
@@ -51,7 +51,28 @@ An **Agent** (Claude, ChatGPT, a local model: an app you chose, usually driven b
 - *"unfocused has not finished updating its data. Open unfocused once to update."* A new version hasn't migrated your data yet. Open the app.
 - *"The data was written by a newer unfocused. Update unfocused."* A newer build (for example a dev build) changed the data. Run `brew upgrade --cask unfocused`.
 
-The decision behind it: [ADR 0007](docs/adr/0007-read-only-agent-access-through-mcp.md).
+### Let an Agent Capture Loops
+
+If you plan your day somewhere else, for example in an Obsidian daily note with Claude, the Agent can put your priorities into unfocused as Loops, with Anchors back to where the work lives.
+
+Turn on **Agent can Capture Loops** in **Settings → Agent access**. It's off by default and only works while **Let Agents read my Loops** is on. It adds two tools, listed only while the switch is on (an Agent that is already connected may need to reconnect to see them):
+
+- `capture_loop` Captures a Loop with a title, Anchors and People.
+- `add_anchor` adds an Anchor to an Open Loop. That isn't Engagement: a Loop you don't work on still becomes a Loose End.
+
+An Agent can't Close, let go, Reopen, Focus, rename or delete. You do that in the app.
+
+A sample instruction for your Agent:
+
+> Every morning, ask me for my three priorities. For each one, look for an Open Loop with `search_open_loops`. If there is none, Capture it with `capture_loop`, with links to today's note and to the page or conversation where the work lives. If unfocused answers that a Loop already has one of these Anchors, ask me which one I mean before you do anything else.
+
+- **Shared Anchors are your decision.** When a Loop, in any state, already has one of the exact Anchors, nothing is Captured and the Agent gets those Loops back to ask you. You pick one, and the Agent adds what's missing (Reopen it yourself first if it's Closed or Let go), or you confirm that it's new work. A Loop with no Anchor, or only a Coarse Anchor, can't be recognized: Capturing it twice makes two Loops.
+- **Links.** Web pages and `obsidian://`, `slack://`, `notion://`, `todoist://` and `message://` links that open something. Everything else is refused, such as `file:`, `javascript:` or `obsidian://new`. Every Anchor shows the website or app it opens.
+- **You see what an Agent did.** Its Loops say "via Claude", and a Loop's history in the main window names who made each change.
+- **Undo.** Select one of the Loops in the main window and click **Let go of 3 Loops via Claude**: it lets go of every Open Loop from the same session of that Agent. ⌘Z brings them back.
+- **Capture limit.** Agents can Capture 20 Loops an hour together, so a crafted page can't flood your panel. **Reset** in Settings makes room at once.
+
+The decisions behind it: [ADR 0007](docs/adr/0007-agent-access-via-mcp.md) (reading) and [ADR 0008](docs/adr/0008-agents-capture-loops.md) (Capturing).
 
 ## Requirements
 
