@@ -44,7 +44,7 @@ struct LoopsWindow: View {
       Divider()
       Group {
         if let loop = loops.first(where: { $0.id == selectedID }) {
-          LoopDetail(model: model, loop: loop, finish: finish)
+          LoopDetail(model: model, loop: loop, finish: finish, letGoOfBatch: letGoOfBatch)
         } else {
           Text("Select a Loop to see where you left off").foregroundStyle(.secondary)
         }
@@ -105,12 +105,32 @@ struct LoopsWindow: View {
       _ = close ? model.close(loop) : model.letGo(loop)
     }
     if close { NSSound(named: "Glass")?.play() }
-    let confirmation = Confirmation(
-      text: close ? "Closed “\(loop.title)”" : "Let go of “\(loop.title)”",
-      systemImage: close ? "checkmark.circle.fill" : "arrow.down.circle",
-      celebrate: close,
-      undo: { [model] in model.reopen(loop) }
+    confirm(
+      Confirmation(
+        text: close ? "Closed “\(loop.title)”" : "Let go of “\(loop.title)”",
+        systemImage: close ? "checkmark.circle.fill" : "arrow.down.circle",
+        celebrate: close,
+        undo: { [model] in model.reopen(loop) }
+      )
     )
+  }
+
+  /// Lets go of every Open Loop of the batch; Undo Reopens exactly those.
+  private func letGoOfBatch(_ batch: AgentBatch) {
+    guard let loop = batch.loops.first else { return }
+    let changed = withAnimation(.snappy) { model.letGoOfBatch(of: loop) }
+    guard !changed.isEmpty else { return }
+    confirm(
+      Confirmation(
+        text: "Let go of \(changed.count) Loop\(changed.count == 1 ? "" : "s") via \(batch.agent)",
+        systemImage: "arrow.down.circle",
+        celebrate: false,
+        undo: { [model] in model.reopen(changed) }
+      )
+    )
+  }
+
+  private func confirm(_ confirmation: Confirmation) {
     withAnimation(.snappy) { self.confirmation = confirmation }
     Task {
       try? await Task.sleep(for: .seconds(4))
@@ -140,6 +160,7 @@ private struct LoopRow: View {
           }
         }
         LooseEndNote(aging: aging)
+        ViaMark(loop: loop)
         if let note = loop.whereILeftOff {
           Text(note).font(.callout).foregroundStyle(.secondary).lineLimit(1)
         }
@@ -156,8 +177,11 @@ private struct LoopDetail: View {
   let model: AppModel
   let loop: Loop
   let finish: (Loop, Bool) -> Void
+  let letGoOfBatch: (AgentBatch) -> Void
 
   var body: some View {
+    let history = model.history(for: loop)
+    let hasAgentChanges = history.contains { $0.origin != .user }
     let sessions = model.focusSessions(for: loop)
     let log = model.workLog(for: loop)
     ScrollView {
@@ -174,8 +198,8 @@ private struct LoopDetail: View {
         }
 
         section("History") {
-          ForEach(Array(model.history(for: loop).enumerated()), id: \.offset) { _, event in
-            LabeledContent(event.change.label) {
+          ForEach(Array(history.enumerated()), id: \.offset) { _, event in
+            LabeledContent(event.label(namesUser: hasAgentChanges)) {
               Text(event.at, format: .dateTime.day().month().hour().minute())
             }
           }
@@ -209,6 +233,7 @@ private struct LoopDetail: View {
       Button("Edit…") { model.editLoop?(loop) }
         .keyboardShortcut("e", modifiers: .command)
     }
+    LetGoOfBatchButton(model: model, loop: loop, letGo: letGoOfBatch)
   }
 
   private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -287,6 +312,7 @@ extension LoopChange {
     case .closed: "Closed"
     case .letGo: "Let go"
     case .reopened: "Reopened"
+    case .anchorAdded: "Anchor added"
     }
   }
 }

@@ -275,6 +275,7 @@ extension Source {
     case .safari: "Safari"
     case .chrome: "Chrome"
     case .firefox: "Firefox"
+    case .web: "Web"
     case .app(let bundleID):
       NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
         .map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") }

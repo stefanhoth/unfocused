@@ -30,25 +30,36 @@ public struct MCPServer {
   private let tools: [any MCPTool]
   private let log: @Sendable (String) -> Void
   private let onCall: @Sendable (AgentCall) -> Void
+  private let openForWriting: (@Sendable () throws -> Core)?
+  private let onChange: @Sendable () -> Void
   private let now: @Sendable () -> Date
   /// The Agent's name from `initialize`'s `clientInfo`, for the call log.
   public private(set) var clientName: String?
+  /// One per Agent session: what the Agent Captures in it can be let go together (ADR 0008).
+  private var batch = UUID()
 
   /// - Parameters:
   ///   - log: receives one line per request: method and tool name, never arguments or results.
   ///   - onCall: receives every `tools/call`, answered or refused (what Settings shows as last use).
+  ///   - openForWriting: opens Core for one change by a write tool. Reading never uses it. Without
+  ///     it, write tools use the backend's Core.
+  ///   - onChange: called after a write tool changed something, so the app can refresh.
   ///   - now: the clock for the call record.
   public init(
     backend: Backend,
     tools: [any MCPTool] = ToolRegistry.all,
     log: @escaping @Sendable (String) -> Void = { _ in },
     onCall: @escaping @Sendable (AgentCall) -> Void = { _ in },
+    openForWriting: (@Sendable () throws -> Core)? = nil,
+    onChange: @escaping @Sendable () -> Void = {},
     now: @escaping @Sendable () -> Date = { Date() }
   ) {
     self.backend = backend
     self.tools = tools
     self.log = log
     self.onCall = onCall
+    self.openForWriting = openForWriting
+    self.onChange = onChange
     self.now = now
   }
 
@@ -74,7 +85,7 @@ public struct MCPServer {
       return Self.result(id: id, [:])
     case "tools/list":
       log("tools/list")
-      return Self.result(id: id, ["tools": .array(tools.map(Self.describe))])
+      return Self.result(id: id, ["tools": .array(listedTools.map(Self.describe))])
     case "tools/call":
       return Self.result(id: id, call(params))
     default:
@@ -87,6 +98,7 @@ public struct MCPServer {
 
   private mutating func initialize(_ params: [String: JSONValue]) -> JSONValue {
     clientName = params["clientInfo"]?.object?["name"]?.string
+    batch = UUID()
     let requested = params["protocolVersion"]?.string
     let version = requested.flatMap { Self.supportedProtocolVersions.contains($0) ? $0 : nil }
     return [
@@ -94,6 +106,18 @@ public struct MCPServer {
       "capabilities": ["tools": ["listChanged": false]],
       "serverInfo": ["name": "unfocused-mcp", "version": .string(Self.version)],
     ]
+  }
+
+  /// The tools to offer now: write tools only while the user allows Agents to Capture (ADR 0008).
+  /// Read tools are always listed, and say how to turn access on when called.
+  private var listedTools: [any MCPTool] {
+    let canCapture: Bool
+    if case .ready(let core) = backend {
+      canCapture = (try? core.agentAccessDecision(for: .capture)) == .allowed
+    } else {
+      canCapture = false
+    }
+    return tools.filter { canCapture || !($0 is any MCPWriteTool) }
   }
 
   private func call(_ params: [String: JSONValue]) -> JSONValue {
@@ -121,12 +145,12 @@ public struct MCPServer {
       }
       if decision != .allowed {
         record(refused: true)
-        return Self.toolResult(Self.refusal(decision), isError: true)
+        return Self.toolResult(Self.refusal(decision, for: tool?.requiredAccess ?? .loops), isError: true)
       }
     }
     record(refused: false)
     guard let tool else {
-      let known = tools.map(\.name).joined(separator: ", ")
+      let known = listedTools.map(\.name).joined(separator: ", ")
       return Self.toolResult("Unknown tool '\(name)'. Available tools: \(known).", isError: true)
     }
     let arguments: ToolArguments
@@ -140,9 +164,15 @@ public struct MCPServer {
       return Self.toolResult(message, isError: true)
     case .ready(let core):
       do {
-        return Self.toolResult(try tool.call(arguments: arguments, core: core), isError: false)
+        guard let tool = tool as? any MCPWriteTool else {
+          return Self.toolResult(try tool.call(arguments: arguments, core: core), isError: false)
+        }
+        let agent = AgentIdentity(name: clientName, batch: batch)
+        let change = try tool.change(arguments: arguments, core: openForWriting?() ?? core, agent: agent)
+        if change.changed { onChange() }
+        return Self.toolResult(change.text, isError: false)
       } catch {
-        return Self.toolResult(error.localizedDescription, isError: true)
+        return Self.toolResult(Self.message(for: error), isError: true)
       }
     }
   }
@@ -152,8 +182,14 @@ public struct MCPServer {
     "unfocused could not check whether Agent access is allowed, so it shares nothing. Ask the user to open unfocused and check Settings → Agent access, then try again."
 
   /// What the Agent tells the user when access is off.
-  static func refusal(_ decision: AgentAccessDecision) -> String {
+  static func refusal(_ decision: AgentAccessDecision, for scope: AgentAccessScope = .loops) -> String {
     switch decision {
+    case .loopsOff where scope == .capture:
+      return
+        "Agent access is off, so nothing was changed. To allow it, tell the user to open unfocused, go to Settings, and turn on \"Let Agents read my Loops\" and \"Agent can Capture Loops\" under Agent access. It applies to the next request; no restart needed."
+    case .captureOff:
+      return
+        "Agents can't Capture Loops yet, so nothing was changed. To allow it, tell the user to open unfocused, go to Settings, and turn on \"Agent can Capture Loops\" under Agent access. It applies to the next request; no restart needed."
     case .allowed, .loopsOff:
       return
         "Agent access is off, so unfocused shares nothing yet. To allow it, tell the user to open unfocused, go to Settings, and turn on \"Let Agents read my Loops\" under Agent access. It applies to the next request; no restart needed."
@@ -163,14 +199,50 @@ public struct MCPServer {
     }
   }
 
+  /// What the Agent reads when a call failed, with what to do next.
+  static func message(for error: any Error) -> String {
+    switch error {
+    case AgentChangeError.accessOff(let decision):
+      refusal(decision, for: .capture)
+    case AgentChangeError.link(let link, .invalid):
+      "'\(link)' is not a link that can be opened, so nothing was changed. Send a full link, such as https://… or obsidian://…"
+    case AgentChangeError.link(_, .schemeNotAllowed(let scheme)):
+      "\(scheme): links can't be Anchors, so nothing was changed. Allowed are web pages (https) and obsidian, slack, notion, todoist and message links."
+    case AgentChangeError.link(_, .actionNotAllowed(let action)):
+      "\(action) links can't be Anchors, because an Anchor may only open a spot, so nothing was changed. Send a link that opens the note, conversation, page or task."
+    case AgentChangeError.tooManyAnchors(let limit):
+      "A Loop can be Captured with at most \(limit) Anchors, so nothing was changed."
+    case AgentChangeError.tooManyPeople(let limit):
+      "A Loop can be Captured with at most \(limit) People, so nothing was changed."
+    case AgentChangeError.captureLimitReached(let limit):
+      "Nothing was Captured: Agents already Captured \(limit) Loops in the last hour, which is the limit. Tell the user. If they want more now, they can click Reset in unfocused under Settings → Agent access. Don't retry before that."
+    case CoreError.emptyTitle:
+      "A Loop needs a title, so nothing was changed."
+    case CoreError.loopNotFound:
+      "There is no Loop with that id, so nothing was changed. Use search_open_loops or list_loops to find Loop ids."
+    case CoreError.loopNotOpen:
+      "That Loop is Closed or Let go, so nothing was changed. Only the user can bring it back: ask them to Reopen it in unfocused, then try again."
+    default:
+      error.localizedDescription
+    }
+  }
+
   // MARK: Encoding
 
   private static func describe(_ tool: any MCPTool) -> JSONValue {
-    [
+    var annotations: JSONValue = ["readOnlyHint": true]
+    if let tool = tool as? any MCPWriteTool {
+      // `destructiveHint` and `openWorldHint` default to true, so they are always sent.
+      annotations = [
+        "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false,
+        "idempotentHint": .bool(tool.isIdempotent),
+      ]
+    }
+    return [
       "name": .string(tool.name),
       "description": .string(tool.description),
       "inputSchema": tool.inputSchema,
-      "annotations": ["readOnlyHint": true],
+      "annotations": annotations,
     ]
   }
 

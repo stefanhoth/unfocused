@@ -23,6 +23,8 @@ extension Source {
     case .safari: "com.apple.Safari"
     case .chrome: "com.google.Chrome"
     case .firefox: "org.mozilla.firefox"
+    // Whichever browser is the default; Safari stands in where one app is needed.
+    case .web: "com.apple.Safari"
     case .app(let bundleID): bundleID
     }
   }

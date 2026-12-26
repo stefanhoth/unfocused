@@ -192,6 +192,7 @@ private struct AnchorRow: View {
       TextField("Title", text: $title)
         .textFieldStyle(.plain)
         .onSubmit { model.renameAnchor(anchor, of: loop, to: title) }
+      AnchorDestinationLabel(anchor: anchor)
       Button("Open") { AnchorOpener.open(anchor) }
         .buttonStyle(.borderless)
       Button("Remove") { model.removeAnchor(anchor, from: loop) }

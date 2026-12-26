@@ -41,6 +41,7 @@ struct LoopSummary<Actions: View>: View {
           .lineLimit(3)
         Text(status(lastWorked: lastWorked)).font(.callout).foregroundStyle(.secondary)
         LooseEndNote(aging: aging)
+        AgentNote(model: model, loop: loop)
       }
 
       actions()
@@ -84,6 +85,7 @@ struct LoopSummary<Actions: View>: View {
               HStack(spacing: 8) {
                 AppIcon(bundleID: anchor.source.bundleID)
                 Text(anchor.title).lineLimit(1)
+                AnchorDestinationLabel(anchor: anchor)
                 Image(systemName: "arrow.up.forward").font(.caption2).foregroundStyle(.tertiary)
               }
               .font(.callout)

@@ -29,7 +29,9 @@ extension Anchor {
 
   /// The exact Slack conversation or thread, from a message link copied in Slack, e.g.
   /// `https://acme.slack.com/archives/C024BE91L/p1700000000123456?thread_ts=1699999999.000100&cid=C024BE91L`.
-  /// A reply and its thread's first message are the same Anchor: the thread.
+  /// A reply and its thread's first message are the same Anchor: the thread. The identifier leaves
+  /// out the workspace: a `slack://` link names it by ID and a copied link by name, and the
+  /// conversation's ID is enough.
   public static func slackLink(_ text: String, title: String? = nil) -> Anchor? {
     guard
       let components = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
@@ -43,7 +45,7 @@ extension Anchor {
     let threadTS =
       components.queryItems?.first { $0.name == "thread_ts" }?.value
       ?? parts.dropFirst(2).first.flatMap(Self.slackTimestamp)
-    let identifier = "slack:\(workspace)/\(channel)" + (threadTS.map { "/\($0)" } ?? "")
+    let identifier = slackIdentifier(conversation: channel, thread: threadTS)
     let defaultTitle = threadTS == nil ? "Slack conversation in \(workspace)" : "Slack thread in \(workspace)"
     return Anchor(source: .app(Source.slackBundleID), identifier: identifier, link: text, title: title ?? defaultTitle)
   }
@@ -85,10 +87,14 @@ extension Anchor {
     )
   }
 
-  /// "p1700000000123456" → "1700000000.123456".
-  private static func slackTimestamp(_ part: String) -> String? {
-    guard part.hasPrefix("p"), part.count > 7, part.dropFirst().allSatisfy(\.isNumber) else { return nil }
-    let digits = part.dropFirst()
+  static func slackIdentifier(conversation: String, thread: String?) -> String {
+    "slack:\(conversation.uppercased())" + (thread.map { "/\($0)" } ?? "")
+  }
+
+  /// "p1700000000123456" or "1700000000.123456" → "1700000000.123456".
+  static func slackTimestamp(_ part: String) -> String? {
+    let digits = part.filter { $0 != "." }.drop { $0 == "p" }
+    guard digits.count > 6, digits.allSatisfy(\.isNumber) else { return nil }
     return "\(digits.dropLast(6)).\(digits.suffix(6))"
   }
 }

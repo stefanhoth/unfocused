@@ -19,6 +19,7 @@ Built with SwiftPM only, no Xcode project (ADR 0006). Command Line Tools are eno
 
 - `Sources/UnfocusedCore`: UI-free domain core (ADR 0005). No SwiftUI/AppKit imports, no system permissions. All domain rules live here.
 - `Sources/Unfocused`: the app shell. Thin adapters only: UI, hotkeys, Accessibility, context readers, wiring Core to the real file system.
+- `Sources/UnfocusedMCP`, `Sources/unfocused-mcp`: Agent access over MCP (ADR 0007, ADR 0008); `Sources/UnfocusedChangeSignal` tells the app that the binary wrote.
 - `Tests/UnfocusedCoreTests`: tests through Core's public interface.
 - `scripts/build-app.sh`: bundles the release binary into an `.app`.
 - `site/`: the landing page at unfocused.stefanhoth.com, static files deployed to Cloudflare by `.github/workflows/site.yml`. See `site/README.md`.
