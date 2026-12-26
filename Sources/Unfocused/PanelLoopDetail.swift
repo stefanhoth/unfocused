@@ -5,14 +5,12 @@ import UnfocusedCore
 struct PanelLoopDetail: View {
   let model: AppModel
   let loop: Loop
-  /// The Focused Loop filling the panel: a larger title.
-  var prominent = false
   /// Keys that act on this Loop, shown with it rather than in the panel's footer.
   var actions: [KeyHint] = []
 
   var body: some View {
     ScrollView {
-      LoopSummary(model: model, loop: loop, prominent: prominent) {
+      LoopSummary(model: model, loop: loop) {
         if !actions.isEmpty { KeyHints(items: actions, footer: false) }
       }
       .padding(22)
@@ -45,7 +43,7 @@ struct LoopSummary<Actions: View>: View {
 
       actions()
 
-      whereILeftOff
+      WhereILeftOffBox(loop: loop)
 
       if let lastSeen {
         Label {
@@ -97,11 +95,33 @@ struct LoopSummary<Actions: View>: View {
     }
   }
 
-  @ViewBuilder private var whereILeftOff: some View {
+  private func status(lastWorked: Date?) -> String {
+    switch loop.state {
+    case .closed: return "Closed. Last worked on \(lastWorked.map { Style.relative($0) } ?? "never")"
+    case .letGo: return "Let go. Last worked on \(lastWorked.map { Style.relative($0) } ?? "never")"
+    case .open:
+      if let lastWorked { return "Last worked on \(Style.relative(lastWorked))" }
+      return "Captured \(Style.relative(loop.capturedAt)), not worked on yet"
+    }
+  }
+}
+
+/// Where I left off as readable text in its own box.
+struct WhereILeftOffBox: View {
+  let loop: Loop
+  /// `true` where the surface can't scroll: a very long note is cut off at the space there is (Edit
+  /// and the tooltip have all of it) instead of pushing the actions out.
+  var truncates = false
+
+  var body: some View {
     if let note = loop.whereILeftOff {
       VStack(alignment: .leading, spacing: 6) {
         Label("Where I left off", systemImage: "bookmark").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-        Text(note).font(.body).fixedSize(horizontal: false, vertical: true)
+        if truncates {
+          Text(note).font(.body).truncationMode(.tail).help(note)
+        } else {
+          Text(note).font(.body).fixedSize(horizontal: false, vertical: true)
+        }
       }
       .padding(12)
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -110,16 +130,6 @@ struct LoopSummary<Actions: View>: View {
       Text("No note yet. You'll be asked where you left off when you leave it.")
         .font(.caption)
         .foregroundStyle(.tertiary)
-    }
-  }
-
-  private func status(lastWorked: Date?) -> String {
-    switch loop.state {
-    case .closed: return "Closed. Last worked on \(lastWorked.map { Style.relative($0) } ?? "never")"
-    case .letGo: return "Let go. Last worked on \(lastWorked.map { Style.relative($0) } ?? "never")"
-    case .open:
-      if let lastWorked { return "Last worked on \(Style.relative(lastWorked))" }
-      return "Captured \(Style.relative(loop.capturedAt)), not worked on yet"
     }
   }
 }

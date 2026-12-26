@@ -9,6 +9,8 @@ Releases run from **Actions → Release → Run workflow** (tick *dry run* to on
 5. Quit and relaunch: Loops, Focus and settings are still there.
 - [ ] Look check: `open "build/Unfocused Dev.app" --args --show panel` (also `left-off`, `tie-off`, `banner`, `focus-preview`) over a light and a dark wallpaper; text stays readable on the glass, and with Reduce Motion on, Tie-off cards fade instead of sliding.
 - [ ] Typing works right away in the panel and in Where did you leave off?; the log shows `Panel text field has the cursor: true` after each showing.
+- [ ] While Focused, typing a word quickly lands completely in the search (the field moves from the footer to the top on the first letter); ⌘K lists all actions, ↑↓ and ↩ pick one, esc closes only the list.
+- [ ] With a Loose End and nothing Focused, the Next up card shows; ↩ does nothing until ↓ or a click selects the card, and a double-click on a row Focuses that Loop.
 
 ## Agent access (`unfocused-mcp`, ADR 0007)
 

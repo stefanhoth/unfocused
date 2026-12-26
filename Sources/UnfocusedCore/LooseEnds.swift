@@ -60,6 +60,13 @@ extension Core {
     try agingOfOpenLoops().filter(\.isLooseEnd)
   }
 
+  /// What to suggest coming back to next: the oldest Loose End. `nil` while a Loop is Focused, since
+  /// finishing that one comes first.
+  public func nextUp() throws -> LoopAging? {
+    guard try focusedLoop() == nil else { return nil }
+    return try looseEnds().first
+  }
+
   // MARK: Helpers
 
   private func aging(of loop: Loop, activeDays: Set<Date>, threshold: Int) throws -> LoopAging {

@@ -19,6 +19,12 @@ enum Style {
     startPoint: .leading,
     endPoint: .trailing
   )
+  /// The logo gradient, deep enough for white text: the one prominent action on a surface.
+  static let prominentGradient = LinearGradient(
+    colors: [Color(red: 0.24, green: 0.44, blue: 0.69), Color(red: 0.65, green: 0.39, blue: 0.29)],
+    startPoint: .leading,
+    endPoint: .trailing
+  )
   /// How much of the window background color sits under the glass: more is easier to read.
   static let glassBacking = 0.6
   /// The app icon's gradient: sky blue to peach.
@@ -32,6 +38,8 @@ enum Style {
   static let tieOffSize = CGSize(width: 600, height: 460)
   static let bannerRadius: CGFloat = 18
   static let rowRadius: CGFloat = 10
+  /// A card inside a panel: Next up, the ⌘K list.
+  static let cardRadius: CGFloat = 14
   /// Loose Ends and aging: the one warm accent in an otherwise calm palette.
   static let looseEnd = Color.orange
   /// Focus: always green, whatever the system accent color is.
@@ -187,15 +195,72 @@ extension KeyHints {
   /// One key, drawn as a small keycap.
   struct Keycap: View {
     let key: String
+    /// On a prominent button's gradient, where the usual gray wouldn't be readable.
+    var onGradient = false
 
     var body: some View {
       Text(key)
         .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(onGradient ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
         .padding(.horizontal, 5)
         .padding(.vertical, 2)
-        .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.1)))
+        .background(
+          RoundedRectangle(cornerRadius: 4).fill(onGradient ? Color.black.opacity(0.2) : Color.primary.opacity(0.1))
+        )
     }
+  }
+}
+
+/// A Loop's main action as a button with its key: the logo gradient for the one action the surface
+/// invites (Close Loop, Focus on Next up), a quiet fill for the one beside it.
+struct ActionButton: View {
+  let hint: KeyHint
+  /// `false` while the key wouldn't do this, so the button doesn't promise it.
+  var showsKey = true
+  var prominent = false
+
+  var body: some View {
+    Button {
+      hint.action?()
+    } label: {
+      HStack(spacing: 7) {
+        if showsKey { KeyHints.Keycap(key: hint.key, onGradient: prominent) }
+        Text(hint.label ?? hint.key).font(.callout.weight(.medium))
+      }
+    }
+    .buttonStyle(ActionButtonStyle(prominent: prominent))
+  }
+}
+
+private struct ActionButtonStyle: ButtonStyle {
+  let prominent: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    HoverCapsule(prominent: prominent, pressed: configuration.isPressed) { configuration.label }
+  }
+}
+
+private struct HoverCapsule<Content: View>: View {
+  let prominent: Bool
+  let pressed: Bool
+  @ViewBuilder let content: () -> Content
+  @State private var hovering = false
+
+  var body: some View {
+    content()
+      .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+      .padding(.horizontal, 12)
+      .padding(.vertical, 6)
+      .background {
+        if prominent {
+          Capsule().fill(Style.prominentGradient)
+          Capsule().fill(Color.black.opacity(pressed ? 0.15 : hovering ? 0.07 : 0))
+        } else {
+          Capsule().fill(Color.primary.opacity(pressed ? 0.16 : hovering ? 0.12 : 0.08))
+        }
+      }
+      .contentShape(Capsule())
+      .onHover { hovering = $0 }
   }
 }
 

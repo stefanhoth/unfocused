@@ -64,14 +64,15 @@ public struct Anchor: Hashable, Sendable {
     return Anchor(source: source, identifier: identifier, link: url, title: cleanTitle.isEmpty ? host : cleanTitle)
   }
 
-  /// Fallback for apps unfocused can't look into: the app plus, when known, its window title.
+  /// Fallback for apps unfocused can't look into: the app plus, when known, its window title. A window
+  /// titled like its app ("Claude" in Claude) reads as just the app.
   public static func appWindow(bundleID: String, appName: String, windowTitle: String?) -> Anchor {
     let window = windowTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     return Anchor(
       source: .app(bundleID),
       identifier: "app:\(bundleID)|\(window)",
       link: bundleID,
-      title: window.isEmpty ? appName : "\(appName): \(window)"
+      title: window.isEmpty || window == appName ? appName : "\(appName): \(window)"
     )
   }
 
