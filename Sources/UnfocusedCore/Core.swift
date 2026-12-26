@@ -131,9 +131,11 @@ public final class Core: Sendable {
   }
 
   /// The Loop that already has an Anchor at the same spot: an Open one if there is one, otherwise
-  /// the most recently changed Closed or Let go one (so it can be reopened).
+  /// the most recently changed Closed or Let go one (so it can be reopened). `nil` for a Coarse
+  /// Anchor, which unrelated Loops share (ADR 0009).
   public func loop(anchoredAt anchor: Anchor) throws -> Loop? {
-    try database.writer.read { db in
+    guard !anchor.isCoarse else { return nil }
+    return try database.writer.read { db in
       let loopIDs = try String.fetchAll(
         db,
         sql: "SELECT DISTINCT loopId FROM anchor WHERE identifier = ?",

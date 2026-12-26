@@ -9,6 +9,7 @@ extension Core {
 
   /// The Open Loop the user seems to be working on without having Focused it: they've been in one
   /// of its Anchors without a break for `silentSwitchDwell`, and it isn't the Focused Loop.
+  /// A Coarse Anchor doesn't say which Loop it is, so it suggests nothing (ADR 0009).
   /// `nil` after Not now, until the Focus changes.
   public func silentSwitchSuggestion() throws -> Loop? {
     let now = time.now.timeIntervalSince1970
@@ -22,6 +23,7 @@ extension Core {
       else { return nil }
       guard
         let current = try ActivityRecord.filter(Column("closed") == false).order(Column("start").desc).fetchOne(db),
+        !current.anchor.isCoarse,
         now - current.lastSeen <= Self.activityMaxGap,
         current.lastSeen - current.start >= Self.silentSwitchDwell
       else { return nil }

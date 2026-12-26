@@ -75,6 +75,18 @@ public struct Anchor: Hashable, Sendable {
     )
   }
 
+  /// Whether this Anchor names only an app or a website, not a spot inside it (ADR 0009). A Coarse
+  /// Anchor reopens that app or site and nothing else: it's never Engagement, attributes no time
+  /// and never matches another Loop's Anchor.
+  public var isCoarse: Bool {
+    if identifier.hasPrefix("app:") {
+      // app:<bundle ID>|<window title>, without a title.
+      return identifier.firstIndex(of: "|").map { identifier.index(after: $0) == identifier.endIndex } ?? true
+    }
+    // web:<host>, without a path or query.
+    return identifier.hasPrefix("web:") && !identifier.contains { $0 == "/" || $0 == "?" }
+  }
+
   private static func isTracking(_ name: String) -> Bool {
     let lower = name.lowercased()
     return lower.hasPrefix("utm_")
