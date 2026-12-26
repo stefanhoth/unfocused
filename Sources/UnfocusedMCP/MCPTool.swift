@@ -1,8 +1,8 @@
 public import Foundation
 public import UnfocusedCore
 
-/// One tool the Agent can call. Every tool is read-only (ADR 0007): the protocol layer marks each
-/// with `readOnlyHint`, so a tool has no way to say otherwise.
+/// One tool the Agent can call. Tools only read (ADR 0007), except those that conform to
+/// ``MCPWriteTool`` (ADR 0008).
 ///
 /// To add a tool: create `Sources/UnfocusedMCP/Tools/<Name>Tool.swift` with a type conforming to this
 /// protocol, then add it to ``ToolRegistry/all``.
@@ -23,6 +23,36 @@ public protocol MCPTool: Sendable {
 
 extension MCPTool {
   public var requiredAccess: AgentAccessScope { .loops }
+}
+
+/// A tool that changes something: it Captures or adds, and never ends, renames or deletes (ADR 0008).
+/// The protocol layer lists it only while the user allows Agents to Capture, and says when a change
+/// was made.
+public protocol MCPWriteTool: MCPTool {
+  /// Whether repeating the same call changes nothing more.
+  var isIdempotent: Bool { get }
+  func change(arguments: ToolArguments, core: Core, agent: AgentIdentity) throws -> ToolChange
+}
+
+extension MCPWriteTool {
+  public var requiredAccess: AgentAccessScope { .capture }
+
+  /// Without an Agent to name in the Loop's history, nothing may be written.
+  public func call(arguments: ToolArguments, core: Core) throws -> String {
+    throw ToolError("\(name) can only be called by an Agent.")
+  }
+}
+
+/// What a write tool answers.
+public struct ToolChange: Sendable {
+  public let text: String
+  /// `false` when nothing was written, so the app has nothing to refresh.
+  public let changed: Bool
+
+  public init(_ text: String, changed: Bool) {
+    self.text = text
+    self.changed = changed
+  }
 }
 
 /// A problem the Agent can read and act on, such as a bad argument.
@@ -60,6 +90,30 @@ public struct ToolArguments: Sendable {
     let text = try string(key)
     guard let id = UUID(uuidString: text) else { throw ToolError("Argument '\(key)' must be a Loop id (a UUID).") }
     return id
+  }
+
+  public func optionalBool(_ key: String) throws -> Bool? {
+    switch values[key] {
+    case nil, .null?: return nil
+    case .bool(let value)?: return value
+    default: throw ToolError("Argument '\(key)' must be true or false.")
+    }
+  }
+
+  /// A list whose entries are objects, or plain strings standing for an object with only `field`.
+  public func objects(_ key: String, field: String) throws -> [ToolArguments] {
+    switch values[key] {
+    case nil, .null?: return []
+    case .array(let items)?:
+      return try items.map { item in
+        switch item {
+        case .string: return ToolArguments([field: item])
+        case .object(let fields): return ToolArguments(fields)
+        default: throw ToolError("Each entry of '\(key)' must be an object with '\(field)'.")
+        }
+      }
+    default: throw ToolError("Argument '\(key)' must be a list.")
+    }
   }
 
   /// An ISO 8601 date with offset, such as `2026-11-04T09:00:00+01:00`.

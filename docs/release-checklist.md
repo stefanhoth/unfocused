@@ -12,6 +12,17 @@ Releases run from **Actions → Release → Run workflow** (tick *dry run* to on
 - [ ] While Focused, typing a word quickly lands completely in the search (the field moves from the footer to the top on the first letter); ⌘K lists all actions, ↑↓ and ↩ pick one, esc closes only the list.
 - [ ] With a Loose End and nothing Focused, the Next up card shows; ↩ does nothing until ↓ or a click selects the card, and a double-click on a row Focuses that Loop.
 
+## Agents Capture Loops (ADR 0008)
+
+- [ ] With **Agent can Capture Loops** off, an Agent doesn't list `capture_loop` and `add_anchor`; with it on (reconnect the Agent), it does.
+- [ ] With the panel open, ask an Agent to Capture a Loop with a web page as its Anchor: the Loop appears within a second, without a restart, marked "via <Agent>". The same with the panel closed and with the main window at Loops.
+- [ ] Quit unfocused, let the Agent Capture, open unfocused: the Loop is there.
+- [ ] Let the Agent Capture several Loops while you edit and Focus Loops in the app: nothing fails, no "database is locked" in either log.
+- [ ] `obsidian://`, `slack://` and `notion://` Anchors show their app and open the exact note, conversation or page.
+- [ ] In the main window, **Let go of N Loops via <Agent>** lets go of the Agent's Open Loops only; ⌘Z brings exactly those back.
+- [ ] Settings → Agent access shows the Capture count; **Reset** sets it to 0.
+- [ ] When the release has migrations: after a dev build migrated the database, the installed older `unfocused-mcp` refuses to Capture with "Update unfocused", also when it was already running.
+
 ## Agent access (`unfocused-mcp`, ADR 0007)
 
 - [ ] `codesign --verify --strict --verbose=2 /Applications/Unfocused.app` and the same for `/Applications/Unfocused.app/Contents/MacOS/unfocused-mcp` pass (`scripts/check-bundle.sh` does this in CI; repeat it on the installed build).

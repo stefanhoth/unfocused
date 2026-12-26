@@ -1,4 +1,5 @@
 import Foundation
+import UnfocusedChangeSignal
 import UnfocusedCore
 import UnfocusedMCP
 
@@ -20,7 +21,15 @@ let backend = MCPServer.Backend.openReadOnly(at: databaseURL)
 if case .unavailable(let message) = backend { log("Database not available: \(message)") }
 
 let lastCall = AgentCallStore(directory: logsDirectory)
-var server = MCPServer(backend: backend, log: log, onCall: { lastCall.record($0) })
+var server = MCPServer(
+  backend: backend,
+  log: log,
+  onCall: { lastCall.record($0) },
+  // Reading stays on the read-only connection. Each change opens its own, which refuses when the
+  // app has migrated the database past this binary, and closes it again right after.
+  openForWriting: { Core(database: try .openForAgentWriting(at: databaseURL)) },
+  onChange: { ChangeSignal.post() }
+)
 while let line = readLine(strippingNewline: true) {
   guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
   if let response = server.handle(line: line) {

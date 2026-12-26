@@ -14,7 +14,7 @@ struct AgentAccessSection: View {
   var body: some View {
     Section("Agent access") {
       Text(
-        "Let an app you chose read your Loops, for example Claude or a local model. It can only read. It can't change anything."
+        "Let an app you chose read your Loops, for example Claude or a local model. It can only read, unless you also let it Capture."
       )
       .font(.callout)
 
@@ -59,6 +59,32 @@ struct AgentAccessSection: View {
         .foregroundStyle(.secondary)
       }
 
+      // Capturing depends on Loops the same way.
+      let captureOn = isOn && model.agentCanCapture
+      VStack(alignment: .leading, spacing: 2) {
+        HStack {
+          Toggle(
+            "Agent can Capture Loops",
+            isOn: Binding(get: { captureOn }, set: { model.agentCanCapture = $0 })
+          )
+          .toggleStyle(.switch)
+          .tint(Style.brand)
+          .disabled(!isOn)
+          Text(captureOn ? "On" : "Off")
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+        }
+        Text(
+          isOn
+            ? "Adds Loops and Anchors when you ask it to. It can't Close, let go, Reopen, Focus, rename or delete."
+            : "Turn on Loops first. Capturing comes in addition to Loops."
+        )
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+      }
+      if captureOn { CaptureLimitRow(model: model) }
+
       VStack(alignment: .leading, spacing: 8) {
         Text("Where answers go")
           .font(.subheadline.weight(.semibold))
@@ -68,7 +94,7 @@ struct AgentAccessSection: View {
         flowRow("lock", "unfocused itself sends nothing anywhere.")
       }
       Text(
-        "This switch is your consent, not a lock. Any program running as you can read unfocused's data file directly. The switch makes sure unfocused itself only shares what you agreed to."
+        "These switches are your consent, not a lock. Any program running as you can open unfocused's data file directly. The switches make sure unfocused itself only shares and changes what you agreed to."
       )
       .font(.caption)
       .foregroundStyle(.secondary)
@@ -114,8 +140,30 @@ struct AgentAccessSection: View {
   }
 }
 
-/// "Last used by Claude at 14:32" (DESIGN.md "Settings: Agent access"). `unfocused-mcp` can't write to
-/// the database it reads, so it leaves its last call in a small file next to the logs
+/// "3 of 20 Loops Captured by Agents in the last hour", with Reset. A safety brake, not a setting to
+/// tune, so there is nothing else to change here (DESIGN.md "Settings: Agent access").
+private struct CaptureLimitRow: View {
+  let model: AppModel
+
+  var body: some View {
+    // Captures drop out of the count as they get older than an hour.
+    TimelineView(.everyMinute) { _ in
+      let captures = model.agentCaptures()
+      HStack {
+        Text("\(captures.count) of \(captures.limit) Loops Captured by Agents in the last hour")
+          .font(.callout)
+          .monospacedDigit()
+        Spacer()
+        Button("Reset") { model.resetAgentCaptures() }
+          .disabled(captures.count == 0)
+          .help("Lets Agents Capture again at once. Your Loops stay.")
+      }
+    }
+  }
+}
+
+/// "Last used by Claude at 14:32" (DESIGN.md "Settings: Agent access"). `unfocused-mcp` reads
+/// through a read-only connection, so it leaves its last call in a small file next to the logs
 /// (docs/DECISIONS.md, 2026-11-04); this polls that file while Settings is open.
 private struct LastUsedLine: View {
   @State private var last: AgentCall?

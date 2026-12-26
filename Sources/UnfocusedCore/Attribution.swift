@@ -52,22 +52,21 @@ extension Core {
 
   /// Activity between `from` and `to`, each piece attributed by rule:
   /// time in a Loop's Anchor goes to that Loop, other time during a Focus goes to the Focused Loop,
-  /// everything else goes to no Loop. Stretches are split where a Focus starts or ends.
+  /// everything else goes to no Loop. An Anchor counts from the moment it was added, and a Coarse
+  /// Anchor never does (ADR 0009). Stretches are split where a Focus starts or ends, and where an
+  /// Anchor added in between changes the Loop.
   public func attributedActivity(from: Date, to: Date) throws -> [AttributedStretch] {
     let stretches = try activity(from: from, to: to)
     guard !stretches.isEmpty else { return [] }
     let now = time.now.timeIntervalSince1970
     let (owners, sessions, verdicts) = try database.writer.read { db in
-      let anchors = try AnchorRecord.fetchAll(db)
+      let anchors = try AnchorRecord.fetchAll(db).filter { !$0.anchor.isCoarse }
       let loops = Dictionary(
         uniqueKeysWithValues: try LoopRecord.filter(keys: Set(anchors.map(\.loopId))).fetchAll(db).map { ($0.id, $0) }
       )
-      let owners = Dictionary(
-        grouping: anchors.compactMap { anchor in loops[anchor.loopId].map { (anchor.identifier, $0) } }
-      ) {
-        $0.0
+      let owners = Dictionary(grouping: anchors, by: \.identifier).mapValues { anchors in
+        anchors.compactMap { anchor in loops[anchor.loopId].map { Owner(loop: $0, since: anchor.addedAt) } }
       }
-      .mapValues { $0.map(\.1) }
       let sessions =
         try FocusSessionRecord
         .filter(Column("start") <= to.timeIntervalSince1970)
@@ -79,15 +78,17 @@ extension Core {
 
     return stretches.flatMap { stretch -> [AttributedStretch] in
       let candidates = owners[stretch.anchor.identifier] ?? []
-      return Self.split(stretch, by: sessions, now: now).map { start, end, focusedID in
+      return Self.split(stretch, by: sessions, now: now).flatMap { start, end, focusedID in
         let focused = UUID(uuidString: focusedID ?? "")
-        if let owner = Self.preferredOwner(candidates, focused: focusedID) {
-          return Self.piece(stretch, start, end, UUID(uuidString: owner.id), .anchor, focused)
+        return Self.split(start, end, among: candidates, focused: focusedID).map { start, end, owner in
+          if let owner {
+            return Self.piece(stretch, start, end, UUID(uuidString: owner.id), .anchor, focused)
+          }
+          if let focused, verdicts["\(stretch.anchor.identifier)|\(focused)"] == false {
+            return Self.piece(stretch, start, end, nil, .judgedUnrelated, focused)
+          }
+          return Self.piece(stretch, start, end, focused, focused == nil ? .unfocused : .focus, focused)
         }
-        if let focused, verdicts["\(stretch.anchor.identifier)|\(focused)"] == false {
-          return Self.piece(stretch, start, end, nil, .judgedUnrelated, focused)
-        }
-        return Self.piece(stretch, start, end, focused, focused == nil ? .unfocused : .focus, focused)
       }
     }
   }
@@ -110,7 +111,8 @@ extension Core {
   // MARK: Engagement
 
   /// The last time the user worked on a Loop: Focusing it (now, while Focused), being seen in one
-  /// of its Anchors, or editing it. `nil` if none of that has happened since it was captured.
+  /// of its Anchors since that was added (Coarse Anchors don't count, ADR 0009), or editing it.
+  /// `nil` if none of that has happened since it was captured.
   public func lastEngagement(of loopID: UUID) throws -> Date? {
     let now = time.now.timeIntervalSince1970
     let latest = try database.writer.read { db -> Double? in
@@ -120,20 +122,31 @@ extension Core {
         sql: "SELECT MAX(COALESCE(\"end\", ?)) FROM focusSession WHERE loopId = ?",
         arguments: [now, loopID.uuidString]
       )
-      let seen = try Double.fetchOne(
-        db,
-        sql: """
-          SELECT MAX(activity.lastSeen) FROM activity
-          WHERE activity.identifier IN (SELECT identifier FROM anchor WHERE loopId = ?)
-          """,
-        arguments: [loopID.uuidString]
-      )
+      let seen =
+        try AnchorRecord
+        .filter(Column("loopId") == loopID.uuidString)
+        .fetchAll(db)
+        .filter { !$0.anchor.isCoarse }
+        .compactMap { anchor in
+          try Double.fetchOne(
+            db,
+            sql: "SELECT MAX(lastSeen) FROM activity WHERE identifier = ? AND lastSeen >= ?",
+            arguments: [anchor.identifier, anchor.addedAt]
+          )
+        }
+        .max()
       return [focus, seen, loop.editedAt].compactMap { $0 }.max()
     }
     return latest.map(Date.init(timeIntervalSince1970:))
   }
 
   // MARK: Helpers
+
+  /// A Loop that has an Anchor, and since when.
+  private struct Owner {
+    let loop: LoopRecord
+    let since: Double
+  }
 
   private static func sessions(_ sessions: [FocusSessionRecord], overlapping start: Double, _ end: Double, now: Double)
     -> [FocusSessionRecord]
@@ -150,6 +163,24 @@ extension Core {
     return candidates.max { lhs, rhs in
       rank(lhs) != rank(rhs) ? rank(lhs) < rank(rhs) : lhs.stateChangedAt < rhs.stateChangedAt
     }
+  }
+
+  /// Splits `start` to `end` where a newly added Anchor changes which Loop the time goes to: pieces
+  /// with that Loop, or `nil` while no Loop had the Anchor yet.
+  private static func split(_ start: Double, _ end: Double, among owners: [Owner], focused: String?)
+    -> [(start: Double, end: Double, owner: LoopRecord?)]
+  {
+    func owner(at time: Double) -> LoopRecord? {
+      preferredOwner(owners.filter { $0.since <= time }.map(\.loop), focused: focused)
+    }
+    var pieces = [(start: start, end: end, owner: owner(at: start))]
+    for added in owners.map(\.since).filter({ $0 > start && $0 < end }).sorted() {
+      let next = owner(at: added)
+      guard next?.id != pieces[pieces.count - 1].owner?.id else { continue }
+      pieces[pieces.count - 1].end = added
+      pieces.append((added, end, next))
+    }
+    return pieces
   }
 
   /// Splits a stretch where a Focus starts or ends: pieces with the Focused Loop's id, or `nil`.

@@ -5,6 +5,8 @@ public enum Source: Hashable, Sendable {
   case safari
   case chrome
   case firefox
+  /// A web page from a link, not from a browser the user had open. Opens in the default browser.
+  case web
   /// Any other app, by bundle identifier. Its Anchors only reopen the app.
   case app(String)
 
@@ -14,6 +16,7 @@ public enum Source: Hashable, Sendable {
     case .safari: "safari"
     case .chrome: "chrome"
     case .firefox: "firefox"
+    case .web: "web"
     case .app(let bundleID): "app:\(bundleID)"
     }
   }
@@ -23,6 +26,7 @@ public enum Source: Hashable, Sendable {
     case "safari": self = .safari
     case "chrome": self = .chrome
     case "firefox": self = .firefox
+    case "web": self = .web
     default: self = .app(String(stored.dropFirst("app:".count)))
     }
   }
@@ -74,6 +78,18 @@ public struct Anchor: Hashable, Sendable {
       link: bundleID,
       title: window.isEmpty || window == appName ? appName : "\(appName): \(window)"
     )
+  }
+
+  /// Whether this Anchor names only an app or a website, not a spot inside it (ADR 0009). A Coarse
+  /// Anchor reopens that app or site and nothing else: it's never Engagement, attributes no time
+  /// and never matches another Loop's Anchor.
+  public var isCoarse: Bool {
+    if identifier.hasPrefix("app:") {
+      // app:<bundle ID>|<window title>, without a title.
+      return identifier.firstIndex(of: "|").map { identifier.index(after: $0) == identifier.endIndex } ?? true
+    }
+    // web:<host>, without a path or query.
+    return identifier.hasPrefix("web:") && !identifier.contains { $0 == "/" || $0 == "?" }
   }
 
   private static func isTracking(_ name: String) -> Bool {

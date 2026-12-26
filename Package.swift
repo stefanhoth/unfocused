@@ -13,7 +13,7 @@ let package = Package(
     // UI-free domain core (ADR 0005); the app and a future CLI both depend on it.
     .library(name: "UnfocusedCore", targets: ["UnfocusedCore"]),
     .executable(name: "Unfocused", targets: ["Unfocused"]),
-    // Read-only Agent access over MCP/stdio (ADR 0007); depends on Core only.
+    // Agent access over MCP/stdio (ADR 0007, ADR 0008).
     .executable(name: "unfocused-mcp", targets: ["unfocused-mcp"]),
     // Runs the Reasoner's example set against the real on-device model (`make reasoner-examples`).
     .executable(name: "reasoner-examples", targets: ["ReasonerExamples"]),
@@ -35,7 +35,12 @@ let package = Package(
     ),
     .executableTarget(
       name: "Unfocused",
-      dependencies: ["UnfocusedCore", "UnfocusedReasoner"],
+      dependencies: ["UnfocusedCore", "UnfocusedReasoner", "UnfocusedChangeSignal"],
+      swiftSettings: strictSettings
+    ),
+    // How `unfocused-mcp` tells the app that it wrote (ADR 0008); both ends of a Darwin notification.
+    .target(
+      name: "UnfocusedChangeSignal",
       swiftSettings: strictSettings
     ),
     // The protocol layer and tools of `unfocused-mcp`, kept in a library so tests can drive it.
@@ -46,7 +51,7 @@ let package = Package(
     ),
     .executableTarget(
       name: "unfocused-mcp",
-      dependencies: ["UnfocusedCore", "UnfocusedMCP"],
+      dependencies: ["UnfocusedCore", "UnfocusedMCP", "UnfocusedChangeSignal"],
       swiftSettings: strictSettings
     ),
     .executableTarget(
@@ -57,6 +62,11 @@ let package = Package(
     .testTarget(
       name: "UnfocusedCoreTests",
       dependencies: ["UnfocusedCore"],
+      swiftSettings: strictSettings
+    ),
+    .testTarget(
+      name: "UnfocusedChangeSignalTests",
+      dependencies: ["UnfocusedChangeSignal"],
       swiftSettings: strictSettings
     ),
     .testTarget(

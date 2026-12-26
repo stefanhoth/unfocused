@@ -127,6 +127,32 @@ final class AppModel {
     _ = changeState(of: loop, "reopening") { try core.reopen(loop.id) }
   }
 
+  // MARK: Agent Captures
+
+  /// What an Agent Captured in one go with `loop`; `nil` for the user's own Loops.
+  func agentBatch(of loop: Loop) -> AgentBatch? {
+    _ = dataRevision
+    guard loop.capturedByAgent != nil else { return nil }
+    return (try? core.agentBatch(of: loop.id)) ?? nil
+  }
+
+  /// Lets go of every Open Loop in `loop`'s batch. Returns the Loops it changed, for Undo.
+  func letGoOfBatch(of loop: Loop) -> [Loop.ID] {
+    var changed: [Loop.ID] = []
+    perform("letting go of an Agent's Loops") {
+      changed = try core.letGoOfAgentBatch(of: loop.id)
+      log.info("Let go of \(changed.count) Loops an Agent Captured")
+    }
+    return changed
+  }
+
+  /// Undo for several Loops at once. One the user already Reopened stays as it is.
+  func reopen(_ loopIDs: [Loop.ID]) {
+    perform("reopening Loops") {
+      for id in loopIDs where try core.loop(id)?.state != .open { try core.reopen(id) }
+    }
+  }
+
   /// Not now on the switch banner: no more suggestions until the Focus changes.
   func notNowSilentSwitch() {
     perform("saving Not now") { try core.notNowSilentSwitch() }
@@ -473,6 +499,23 @@ final class AppModel {
   var agentAccessActivity: Bool {
     get { agentAccess(.activity) }
     set { setAgentAccess(.activity, newValue) }
+  }
+
+  /// Agent can Capture Loops (ADR 0008): counts only in addition to Loops.
+  var agentCanCapture: Bool {
+    get { agentAccess(.capture) }
+    set { setAgentAccess(.capture, newValue) }
+  }
+
+  /// Loops Agents Captured in the last hour, and how many they may.
+  func agentCaptures() -> (count: Int, limit: Int) {
+    _ = dataRevision
+    return ((try? core.recentAgentCaptures()) ?? 0, (try? core.agentCaptureLimit()) ?? 0)
+  }
+
+  /// Lets Agents Capture again at once.
+  func resetAgentCaptures() {
+    perform("resetting the Capture limit") { try core.resetAgentCaptureLimit() }
   }
 
   private func agentAccess(_ scope: AgentAccessScope) -> Bool {

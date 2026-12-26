@@ -665,6 +665,7 @@ struct PanelView: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(loop.title).lineLimit(1)
         LooseEndNote(aging: model.aging[loop.id])
+        ViaMark(loop: loop)
       }
       Spacer()
       if loop.id == existingLoop?.id { hereBadge }
@@ -752,7 +753,10 @@ struct PanelView: View {
         if loop.id == existingLoop?.id { hereBadge }
         ageLabel(loop)
       }
-      Text(loop.title).font(.title3.weight(.semibold)).lineLimit(1)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(loop.title).font(.title3.weight(.semibold)).lineLimit(1)
+        ViaMark(loop: loop)
+      }
       if let note = loop.whereILeftOff {
         Text(note).foregroundStyle(.secondary).lineLimit(2).help(note)
       }
