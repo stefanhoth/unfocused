@@ -62,6 +62,8 @@ struct Scratch {
     try sql(
       """
       ALTER TABLE loopEvent DROP COLUMN agent;
+      ALTER TABLE loop DROP COLUMN agent;
+      ALTER TABLE loop DROP COLUMN agentBatch;
       DELETE FROM grdb_migrations WHERE identifier NOT IN (
         'v1-settings', 'v2-loops', 'v3-focus', 'v4-lifecycle', 'v5-anchors', 'v6-people', 'v7-activity',
         'v8-engagement', 'v9-judgements'

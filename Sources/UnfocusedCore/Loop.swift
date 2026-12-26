@@ -8,13 +8,23 @@ public struct Loop: Identifiable, Hashable, Sendable {
   public let capturedAt: Date
   /// How to get back into this Loop, written when the user last left it.
   public var whereILeftOff: String?
+  /// The Agent that Captured this Loop, by the name it gave itself; `nil` when the user did.
+  public let capturedByAgent: String?
 
-  public init(id: UUID, title: String, state: LoopState, capturedAt: Date, whereILeftOff: String? = nil) {
+  public init(
+    id: UUID,
+    title: String,
+    state: LoopState,
+    capturedAt: Date,
+    whereILeftOff: String? = nil,
+    capturedByAgent: String? = nil
+  ) {
     self.id = id
     self.title = title
     self.state = state
     self.capturedAt = capturedAt
     self.whereILeftOff = whereILeftOff
+    self.capturedByAgent = capturedByAgent
   }
 }
 

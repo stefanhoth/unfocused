@@ -7,9 +7,16 @@ import GRDB
 /// versioned migrations, so a database written by an older build always opens.
 public final class UnfocusedDatabase: Sendable {
   let writer: any DatabaseWriter
+  /// Whether another process may migrate the file while it's open here, so every Agent write checks
+  /// the schema again first.
+  private let checksSchemaOnWrite: Bool
 
-  private init(writer: any DatabaseWriter, migrate: Bool = true) throws {
+  /// How long a write waits for the other process's write to finish.
+  private static let busyTimeout: TimeInterval = 5
+
+  private init(writer: any DatabaseWriter, migrate: Bool = true, checksSchemaOnWrite: Bool = false) throws {
     self.writer = writer
+    self.checksSchemaOnWrite = checksSchemaOnWrite
     if migrate { try Self.migrator.migrate(writer) }
   }
 
@@ -19,7 +26,41 @@ public final class UnfocusedDatabase: Sendable {
       at: url.deletingLastPathComponent(),
       withIntermediateDirectories: true
     )
-    return try UnfocusedDatabase(writer: DatabasePool(path: url.path))
+    return try UnfocusedDatabase(writer: DatabasePool(path: url.path, configuration: sharedConfiguration()))
+  }
+
+  /// The app and `unfocused-mcp` write to the same file (ADR 0008): a write waits for the other's
+  /// instead of failing. GRDB starts write transactions as `IMMEDIATE`, so one that reads first
+  /// can't fail with `SQLITE_BUSY_SNAPSHOT` either.
+  private static func sharedConfiguration() -> Configuration {
+    var configuration = Configuration()
+    configuration.busyMode = .timeout(busyTimeout)
+    return configuration
+  }
+
+  /// Opens an existing database so `unfocused-mcp` can write next to the app (ADR 0008). Never
+  /// creates the file or its folder and never migrates; only the app does. Refuses with the same
+  /// ``ReadOnlyDatabaseError`` as ``openReadOnly(at:)``, now and again at every Agent write, because
+  /// the app can migrate the file while it's open here.
+  public static func openForAgentWriting(at url: URL) throws -> UnfocusedDatabase {
+    guard FileManager.default.fileExists(atPath: url.path) else { throw ReadOnlyDatabaseError.neverOpened }
+    let queue = try DatabaseQueue(path: url.path, configuration: sharedConfiguration())
+    try queue.read(checkSchema)
+    return try UnfocusedDatabase(writer: queue, migrate: false, checksSchemaOnWrite: true)
+  }
+
+  /// One write transaction for an Agent's change.
+  func agentWrite<T>(_ updates: (Database) throws -> T) throws -> T {
+    try writer.write { db in
+      if checksSchemaOnWrite { try Self.checkSchema(db) }
+      return try updates(db)
+    }
+  }
+
+  private static func checkSchema(_ db: Database) throws {
+    if try migrator.appliedMigrations(db).isEmpty { throw ReadOnlyDatabaseError.neverOpened }
+    if try migrator.hasBeenSuperseded(db) { throw ReadOnlyDatabaseError.superseded }
+    if try !migrator.hasCompletedMigrations(db) { throw ReadOnlyDatabaseError.notYetMigrated }
   }
 
   /// Opens an existing database for reading only, so a second process (such as `unfocused-mcp`) can
@@ -28,13 +69,7 @@ public final class UnfocusedDatabase: Sendable {
   public static func openReadOnly(at url: URL) throws -> UnfocusedDatabase {
     guard FileManager.default.fileExists(atPath: url.path) else { throw ReadOnlyDatabaseError.neverOpened }
     let queue = try readOnlyConnection(path: url.path)
-    let state = try queue.read { db -> ReadOnlyDatabaseError? in
-      if try migrator.appliedMigrations(db).isEmpty { return .neverOpened }
-      if try migrator.hasBeenSuperseded(db) { return .superseded }
-      if try !migrator.hasCompletedMigrations(db) { return .notYetMigrated }
-      return nil
-    }
-    if let state { throw state }
+    try queue.read(checkSchema)
     return try UnfocusedDatabase(writer: queue, migrate: false)
   }
 
@@ -74,9 +109,11 @@ public final class UnfocusedDatabase: Sendable {
 
   /// The stored value for a setting, or `nil` if it was never set.
   public func setting(_ key: String) throws -> String? {
-    try writer.read { db in
-      try String.fetchOne(db, sql: "SELECT value FROM setting WHERE key = ?", arguments: [key])
-    }
+    try writer.read { db in try Self.setting(key, db) }
+  }
+
+  static func setting(_ key: String, _ db: Database) throws -> String? {
+    try String.fetchOne(db, sql: "SELECT value FROM setting WHERE key = ?", arguments: [key])
   }
 
   /// Stores `value` for `key`, replacing any previous value. `nil` removes it.
@@ -201,11 +238,18 @@ public final class UnfocusedDatabase: Sendable {
           """
       )
     }
+    migrator.registerMigration("v12-agent-captures") { db in
+      // Which Agent Captured the Loop, and in which batch; empty for the user's own.
+      try db.alter(table: "loop") { table in
+        table.add(column: "agent", .text)
+        table.add(column: "agentBatch", .text)
+      }
+    }
     return migrator
   }()
 }
 
-/// Why ``UnfocusedDatabase/openReadOnly(at:)`` refused, each with the action for the user.
+/// Why ``UnfocusedDatabase/openReadOnly(at:)`` or ``UnfocusedDatabase/openForAgentWriting(at:)`` refused, each with the action for the user.
 public enum ReadOnlyDatabaseError: Error, Equatable, LocalizedError {
   /// There is no database yet.
   case neverOpened

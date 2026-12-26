@@ -13,14 +13,19 @@ struct LoopRecord: Codable, FetchableRecord, PersistableRecord {
   var stateChangedAt: Double
   /// When the user last changed the Loop's details (Where I left off, Anchors, People).
   var editedAt: Double?
+  /// The Agent that Captured the Loop, and the batch it belongs to; `nil` for the user's own.
+  var agent: String?
+  var agentBatch: String?
 
-  init(_ loop: Loop) {
+  init(_ loop: Loop, agentBatch: UUID? = nil) {
     id = loop.id.uuidString
     title = loop.title
     state = loop.state.rawValue
     capturedAt = loop.capturedAt.timeIntervalSince1970
     whereILeftOff = loop.whereILeftOff
     stateChangedAt = loop.capturedAt.timeIntervalSince1970
+    agent = loop.capturedByAgent
+    self.agentBatch = agentBatch?.uuidString
   }
 
   var loop: Loop {
@@ -29,7 +34,8 @@ struct LoopRecord: Codable, FetchableRecord, PersistableRecord {
       title: title,
       state: LoopState(rawValue: state) ?? .open,
       capturedAt: Date(timeIntervalSince1970: capturedAt),
-      whereILeftOff: whereILeftOff
+      whereILeftOff: whereILeftOff,
+      capturedByAgent: agent
     )
   }
 }
