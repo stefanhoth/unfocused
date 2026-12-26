@@ -6,7 +6,7 @@ public struct GetLoopTool: MCPTool {
 
   public let name = "get_loop"
   public let description = ToolDescription.make(
-    "Returns one Loop in full: title, state, Anchors, People with direction (owed or waiting), Where I left off, history and past Focus. Get ids from list_loops or search_open_loops."
+    "Returns one Loop in full: title, state, Anchors, People with direction (owed or waiting), Where I left off, history (each change by the user or a named Agent) and past Focus. Get ids from list_loops or search_open_loops."
   )
   public let inputSchema: JSONValue = [
     "type": "object",
@@ -21,20 +21,8 @@ public struct GetLoopTool: MCPTool {
     }
     guard case .object(var fields) = loop.json else { return loop.json.pretty() }
 
-    fields["anchors"] = .array(
-      try core.anchors(of: id).map {
-        [
-          "source": .string($0.source.stored),
-          "title": .string($0.title),
-          "link": .string($0.link),
-        ]
-      }
-    )
-    fields["people"] = .array(
-      try core.people(of: id).map {
-        ["name": .string($0.person.name), "direction": .string($0.direction.rawValue)]
-      }
-    )
+    fields["anchors"] = .array(try core.anchors(of: id).map(\.json))
+    fields["people"] = .array(try core.people(of: id).map(\.json))
     fields["history"] = .array(
       try core.history(for: id).map {
         [

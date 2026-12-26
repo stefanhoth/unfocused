@@ -5,6 +5,8 @@
 public enum ToolRegistry {
   public static let all: [any MCPTool] = [
     ActivityTool(),
+    AddAnchorTool(),
+    CaptureLoopTool(),
     FocusedLoopTool(),
     GetLoopTool(),
     ListLoopsTool(),
