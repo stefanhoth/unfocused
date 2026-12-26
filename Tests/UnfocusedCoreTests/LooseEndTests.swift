@@ -142,4 +142,33 @@ struct LooseEndTests {
     #expect(try core.looseEnds().map(\.loop.id) == [oldest.id, middle.id])
     #expect(try core.aging(of: closed.id) == nil)
   }
+
+  @Test("next up is the oldest Loose End, and the next one once that is Closed")
+  func nextUp() throws {
+    let (core, time) = try makeCore()
+    let oldest = try core.capture(title: "Oldest")
+    try activeDay(core, time)
+    let middle = try core.capture(title: "Middle")
+    #expect(try core.nextUp() == nil)
+
+    for _ in 0..<3 { try activeDay(core, time) }
+    #expect(try core.nextUp()?.loop.id == oldest.id)
+
+    try core.close(oldest.id)
+    #expect(try core.nextUp()?.loop.id == middle.id)
+  }
+
+  @Test("nothing is next up while a Loop is Focused")
+  func nextUpWhileFocused() throws {
+    let (core, time) = try makeCore()
+    let looseEnd = try core.capture(title: "Loose End")
+    for _ in 0..<3 { try activeDay(core, time) }
+    let current = try core.capture(title: "Current")
+
+    try core.focus(current.id)
+    #expect(try core.nextUp() == nil)
+
+    try core.unfocus()
+    #expect(try core.nextUp()?.loop.id == looseEnd.id)
+  }
 }

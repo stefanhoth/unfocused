@@ -14,6 +14,8 @@ final class AppModel {
   private(set) var aging: [Loop.ID: LoopAging] = [:]
   /// Loose Ends, most aged first.
   private(set) var looseEnds: [LoopAging] = []
+  /// The Loose End the panel suggests coming back to; `nil` while a Loop is Focused.
+  private(set) var nextUp: LoopAging?
   private(set) var activityPaused = false
   private(set) var hotKey: HotKeyChoice = .default
   /// Why the chosen hotkey can't be used, shown in Settings.
@@ -51,6 +53,7 @@ final class AppModel {
       let allAging = try core.agingOfOpenLoops()
       aging = Dictionary(allAging.map { ($0.loop.id, $0) }) { first, _ in first }
       looseEnds = allAging.filter(\.isLooseEnd)
+      nextUp = try core.nextUp()
       activityPaused = try core.isActivityPaused()
     } catch {
       report(error, while: "loading Loops")

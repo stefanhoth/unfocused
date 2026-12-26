@@ -34,9 +34,14 @@ Glass is for floating chrome only. Anything with a lot of text to read (windows,
 
 ### Open the panel, unfocused
 
-- **Top to bottom:** search field (cursor in it), a chip for where you are (app icon and title), then a list/detail split, then the key hints.
+- **Top to bottom:** search field (cursor in it), a chip for where you are (app icon and title), then Next up and the other Loops (a list/detail split once one is selected), then the key hints.
 - **Nothing is selected** when the panel opens. ↓ selects the first Loop; typing selects the best match. With nothing selected, ↩ does nothing.
-- **Rows:** title, aging mark, Loose End or follow-up line, how long ago it was last worked on ("now", "5m", "3h", "2d", "3w"), and a **You're here** badge when the window in front is one of the Loop's Anchors (not a Coarse Anchor, ADR 0009).
+- **Next up:** with nothing typed, a card for the oldest Loose End sits on top: "Next up", how long it's been untouched (or who to follow up with), the title, Where I left off (two lines) and a **Focus** button. Below it, the other Loops as a plain list across the full width, as many as fit. Without a Loose End there is no card, only the list.
+  - The card is a suggestion, not a selection. ↓ or a click selects it: it gets a stronger fill and edge, the button shows ↩, and the Loop's other actions appear beside it as keycaps. The button works with a click either way. Focus has no single-letter key, because the field has the cursor.
+  - Selecting any other Loop, or typing, brings in the list/detail split; the Next up Loop is then the first row.
+  - There is no card while a Loop is Focused: finishing that one comes first.
+- **Where you are:** when a window is titled like its app, the chip shows only the app ("Claude", not "Claude: Claude").
+- **Rows:** aging mark (every row keeps its slot, so titles line up; an empty ring means not aging), title, Loose End or follow-up line, how long ago it was last worked on ("now", "5m", "3h", "2d", "3w"), and a **You're here** badge when the window in front is one of the Loop's Anchors (not a Coarse Anchor, ADR 0009).
 - **Detail of the selected Loop** (what you need to get back in): title, "Last worked on …", Where I left off as readable text in its own box, Loose End line, "Last seen in …", the Loop's actions as keycaps, People, Anchors with app icons.
 - **Footer:** only panel-wide keys. ↑↓ Choose, ⌘↩ Capture new, ⌥↩ Add here (when a window is in front and a Loop is selected), @ Person, esc Hide.
 - **With the mouse:** a click on a row selects it, a double-click Focuses it. Clicking a keycap hint does what its key does. The cursor stays in the field.
@@ -56,13 +61,15 @@ Glass is for floating chrome only. Anything with a lot of text to read (windows,
 
 ### While Focused
 
-- **The Focused Loop fills the top of the panel:**
+- **The panel is about the Focused Loop and nothing else:**
   - "Focused · for 12m", with the mark and "Focused" in the logo gradient;
   - ⌘U Unfocus at the right of that line, since it changes your state, not the Loop;
-  - the title large, then Where I left off and Anchors;
-  - its actions: ⌘C Close Loop, ⌘O Open Anchors, ⌘E Edit.
-- The search field sits **below** it ("Switch to another Loop…"), then the chip for where you are, as when unfocused. On the same line: **⌥↩ Add as Anchor** when that window isn't one of the Focused Loop's Anchors yet, otherwise "One of this Loop's Anchors".
-- **Footer:** ↓ Switch, ⌘↩ Capture new, esc Hide.
+  - the title large, then Where I left off;
+  - **⌘C Close Loop** as the one prominent button, with ⌘O Open Anchors beside it when there are Anchors.
+- No "Last worked on", "Last seen", People, Anchor list or "where you are" chip here. ⌘E Edit has People and Anchors.
+- **It never scrolls inside itself.** A note too long for the space is cut off with "…"; its tooltip and Edit show all of it.
+- **Footer:** the search as quiet, footer-sized text on the left ("Type to switch or capture…"), then ⌘K All actions and esc Hide. The search has the cursor, so typing starts it at once, without ↓. It stays quiet so that Close Loop is the inviting action and switching isn't.
+- **⌘K All actions** opens a short list above the footer: Close Loop, Open Anchors, Add as Anchor (when the window in front isn't one of the Loop's Anchors yet), Edit, Unfocus, Switch, Capture new, each with its key. Those keys work without opening the list. In the list, ↑↓ and ↩ or a click pick one; esc, ⌘K or a click beside it closes it, and typing goes on to the search.
 - ⌥↩ adds the window in front to the Focused Loop as an Anchor; it stays Focused and the panel confirms "Added … to …".
 - ⌘↩ with an empty field doesn't capture the window in front here: that would start a new Loop and switch Focus, one key away from ⌥↩. The panel says to type a title first.
 - Typing or ↓ animates into the list: the Focused Loop collapses into a slim strip on top (logo-gradient tint), and the search moves up. ↑ past the first row, or a click on the strip, goes back.
@@ -122,7 +129,7 @@ Glass is for floating chrome only. Anything with a lot of text to read (windows,
 
 An Agent the user allowed can Capture Loops and add Anchors (ADR 0008). The user can always tell which ones, and undo them. An Agent's change never looks like a warning: it's secondary text, no color, no icon.
 
-- **"via Claude"** (the Agent's name as it announced itself) marks a Loop an Agent Captured: as a caption under the title in the panel's list, the Loops list, and the Loop's summary. The user's own Loops carry no mark. The minimal Focused view doesn't show it.
+- **"via Claude"** (the Agent's name as it announced itself) marks a Loop an Agent Captured: as a caption under the title in the panel's list and on its Next up card, the Loops list, and the Loop's summary. The user's own Loops carry no mark. The minimal Focused view doesn't show it.
 - **Anchor added:** when an Agent added an Anchor to a Loop, the summary says "Claude added an Anchor 2 hours ago" under the status, for the latest one.
 - **History** (main window): every entry says what happened, and "by Claude" for an Agent. As soon as a Loop's history has an Agent in it, the user's entries say "by you"; otherwise they carry no name.
 - **Every Anchor shows where it leads:** the website or app after its title, in secondary text, in the summary and in Edit Loop. It comes from the link itself, never from the title, so a misleading title can't hide it.
@@ -201,12 +208,13 @@ These are rules, not suggestions. A screen that breaks one doesn't ship. The one
 | ⌘U | Unfocus | panel, Welcome back |
 | ⌘O | Open Anchors | panel |
 | ⌘E | Edit Loop | panel, Loops window |
+| ⌘K | All actions | panel, while Focused |
 | ⌘Z | Undo the last Close Loop or Let go | panel |
 | ⌘R | Reopen the Closed or let-go Loop for the window in front | panel |
 | ⌘1–⌘3 | Add to a related Loop instead of capturing | panel |
 | ⇥ | Fill the window's title · complete a mention · switch who's waiting | panel |
 | ↑ ↓ | Move through the list; ↓ leaves the Focused view, ↑ past the top returns | panel |
-| esc | Hide · Skip · Ask me later · Stop | everywhere |
+| esc | Close ⌘K's list · Hide · Skip · Ask me later · Stop | everywhere |
 
 New keys must not collide with these or with text editing (⌘⌫ is taken by text fields; that's why Let go is ⌘L).
 
@@ -219,17 +227,18 @@ New keys must not collide with these or with text editing (⌘⌫ is taken by te
 **Colors** (the system accent is never used for meaning, because a red accent turns every action into a warning):
 - **Brand tint** (`Style.brand`, the icon's blue): cursor and controls.
 - **Logo gradient** (`Style.logoGradient`, sky blue to peach): the glow, Focus states, Close Loop and the capture plus.
+- **Prominent gradient** (`Style.prominentGradient`): the logo gradient, deep enough for white text, for the one action a surface invites (`ActionButton`): Close Loop while Focused, Focus on Next up. Never two on one surface.
 - **Orange** (`Style.looseEnd`): aging and Loose Ends only.
 - **Green** (`Style.focus`): the Focus notice's ring.
 - **Neutral**: Let go, hints and everything else.
 
 **Type and space:**
-- 22 pt search and note fields. Large titles where a Loop is the subject (26–28 pt semibold). Body text for notes the user must read. Captions only for secondary facts.
+- 22 pt search and note fields (13 pt for the search while Focused, where it sits in the footer). Large titles where a Loop is the subject (26–28 pt semibold). Body text for notes the user must read. Captions only for secondary facts.
 - Hierarchy comes from the system's primary, secondary and tertiary styles, never from opacity on text.
 - Generous padding: panel content 22–32 pt from the edge.
 
 **Shapes and controls:**
-- Radii: panel 24, Tie-off 28, banner 18, rows 10.
+- Radii: panel 24, Tie-off 28, banner 18, cards inside the panel 14, rows 10.
 - Selection is a quiet neutral fill with a hairline edge (`Style.rowBackground`).
 - Keys are keycaps (`KeyHints`, `KeyHints.Keycap`) followed by a secondary-color label. The footer has a hairline on top.
 - Anchors show their app's icon (`AppIcon`); SF Symbols at medium weight.

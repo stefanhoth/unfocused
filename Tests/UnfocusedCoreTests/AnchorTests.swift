@@ -43,6 +43,13 @@ struct WebAnchorTests {
 
 @Suite("Fallback Anchors")
 struct AppAnchorTests {
+  @Test("a window titled like its app shows only the app, but still matches the same window")
+  func appWindowTitledLikeApp() {
+    let anchor = Anchor.appWindow(bundleID: "com.example.chat", appName: "Chat", windowTitle: "Chat")
+    #expect(anchor.title == "Chat")
+    #expect(anchor.identifier == "app:com.example.chat|Chat")
+  }
+
   @Test("an app and its window title make an Anchor that reopens the app")
   func appWindow() {
     let anchor = Anchor.appWindow(bundleID: "com.apple.Notes", appName: "Notes", windowTitle: "Groceries")

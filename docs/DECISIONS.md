@@ -2,6 +2,7 @@
 
 Smaller calls that don't warrant an ADR. Newest first; add entries in the PR that makes the decision.
 
+- **2026-12-26**: Panel redesign, details settled while building it. ⌘U Unfocus keeps its place at the right of the "Focused" line, as in the chosen mockup, and is listed under ⌘K too. The Focused panel also drops the "where you are" chip; ⌥↩ Add as Anchor moves into ⌘K. ⌘K exists only while Focused, since the list already shows the selected Loop's actions. The Next up card stays in place while it is the selected one; selecting another Loop brings in the list/detail split, so the detail keeps its room. There is no Next up while a Loop is Focused. A window titled like its app gets just the app's name as its Anchor title, so new Captures read well too; stored Anchors keep their titles.
 - **2026-12-26**: Agents Capturing Loops (ADR 0008), the smaller calls:
   - **Limit:** 20 Captures an hour, counted across all Agents, because an Agent chooses its own name and a limit per name would be no limit. Settings shows the count and Reset only; the number itself has a Core command but no control (#135). One call takes at most 20 Anchors and 20 People, so a single Loop can't be used to get around the limit.
   - **Titles** from Agents, of Loops and Anchors, are one line and cut at 200 characters, names of People at 80. Control characters and characters that reverse the reading direction are removed.

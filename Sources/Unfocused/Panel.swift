@@ -175,9 +175,13 @@ struct PanelView: View {
   @State private var selection = -1
   /// While Focused: true once the user stepped from the Focused Loop into the list (↓).
   @State private var browsing = false
+  /// While Focused: whether ⌘K's list of all actions is open, and which of them ↩ runs.
+  @State private var showingActions = false
+  @State private var actionSelection = 0
   /// A short confirmation after Close Loop or Let go, with ⌘Z to undo.
   @State private var confirmation: Confirmation?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  private var motion: CalmMotion { CalmMotion(reduceMotion: reduceMotion) }
   /// The Loop just Focused, whose Anchors open once Where I left off is answered or skipped.
   @State private var anchorsToOpenAfterLeftOff: Loop?
   /// Direction per mentioned name; unmentioned names default to Owed.
@@ -232,8 +236,8 @@ struct PanelView: View {
     context.flatMap { model.loop(anchoredAt: $0.anchor) }
   }
 
-  /// Search results. With nothing typed: the existing Loop for this context first, then the top 3
-  /// Loose Ends, and the Focused Loop left out (it has its own section).
+  /// Search results. With nothing typed: Next up first, then the existing Loop for this context, then
+  /// the top 3 Loose Ends, and the Focused Loop left out (it has its own section).
   private var results: [Loop] {
     var shown = model.search(text)
     if text.isEmpty {
@@ -244,6 +248,11 @@ struct PanelView: View {
       if let existing = existingLoop, existing.state == .open {
         shown.removeAll { $0.id == existing.id }
         shown.insert(existing, at: 0)
+      }
+      // The Next up card is the first thing ↓ selects.
+      if let nextUp = model.nextUp?.loop {
+        shown.removeAll { $0.id == nextUp.id }
+        shown.insert(nextUp, at: 0)
       }
     }
     return Array(shown.prefix(text.isEmpty ? 8 : 4))
@@ -257,8 +266,12 @@ struct PanelView: View {
       case .welcomeBack(let interruption): welcomeBackContent(interruption)
       }
     }
-    .animation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy, value: isHero)
+    .animation(motion.snappy, value: isHero)
+    .animation(motion.snappy, value: selection > 0)
     .tint(Style.brand)
+    .overlay(alignment: .bottomTrailing) {
+      if showingActions, isHero { allActionsMenu }
+    }
     .overlay(alignment: .bottom) {
       if let confirmation {
         ConfirmationBar(confirmation: confirmation, onUndo: undoLast)
@@ -304,16 +317,43 @@ struct PanelView: View {
         focusStrip(focused)
       }
     }
+    HStack(spacing: 0) {
+      searchField
+      if isHero {
+        KeyHints(
+          items: [KeyHint("⌘K All actions", action: toggleActions), KeyHint("esc Hide", action: close)],
+          footer: false
+        )
+        .fixedSize()
+        .padding(.trailing, 18)
+      }
+    }
+    .overlay(alignment: .top) {
+      if isHero { Divider().opacity(0.5) }
+    }
+
+    if !isHero { searchBody }
+  }
+
+  /// The panel's text field with every key it handles. While Focused it's quiet text in the footer:
+  /// it still has the cursor, so typing starts the search at once, but it doesn't invite switching.
+  private var searchField: some View {
     inputField(
-      isHero ? "Switch to another Loop…" : "Search your Loops, or type something new…",
-      systemImage: "magnifyingglass"
+      isHero ? "Type to switch or capture…" : "Search your Loops, or type something new…",
+      systemImage: "magnifyingglass",
+      quiet: isHero
     )
-    .onChange(of: text) { selection = text.isEmpty ? -1 : 0 }
+    .onChange(of: text) {
+      selection = text.isEmpty ? -1 : 0
+      showingActions = false
+    }
     .onKeyPress(.return, phases: .down) { press in
       if press.modifiers.contains(.option) {
         addContextHere()
       } else if press.modifiers.contains(.command) {
         captureTyped()
+      } else if showingActions, isHero {
+        runSelectedAction()
       } else if !suggestions.isEmpty {
         completeMention()
       } else {
@@ -371,6 +411,11 @@ struct PanelView: View {
       unfocus()
       return .handled
     }
+    .onKeyPress(characters: ["k"], phases: .down) { press in
+      guard press.modifiers.contains(.command), isHero else { return .ignored }
+      toggleActions()
+      return .handled
+    }
     .onKeyPress(characters: ["1", "2", "3"], phases: .down) { press in
       guard press.modifiers.contains(.command), let digit = Int(press.characters), related.indices.contains(digit - 1)
       else { return .ignored }
@@ -378,6 +423,10 @@ struct PanelView: View {
       return .handled
     }
     .onKeyPress(.downArrow) {
+      if showingActions, isHero {
+        actionSelection = min(actionSelection + 1, focusedActions.count - 1)
+        return .handled
+      }
       if isHero {
         startBrowsing()
         return .handled
@@ -387,23 +436,14 @@ struct PanelView: View {
       return .handled
     }
     .onKeyPress(.upArrow) {
+      if showingActions, isHero {
+        actionSelection = max(actionSelection - 1, 0)
+        return .handled
+      }
       // Past the top of the list, back to the Focused Loop.
-      if selection == -1, browsing, text.isEmpty, model.focusedLoop != nil { browsing = false }
+      if selection <= 0, browsing, text.isEmpty, model.focusedLoop != nil { browsing = false }
       selection = max(selection - 1, -1)
       return .handled
-    }
-
-    if isHero {
-      if let context {
-        contextLine(context)
-      }
-      hints([
-        KeyHint("↓ Switch", action: startBrowsing),
-        KeyHint("⌘↩ Capture new", action: captureTyped),
-        KeyHint("esc Hide", action: close),
-      ])
-    } else {
-      searchBody
     }
   }
 
@@ -444,12 +484,8 @@ struct PanelView: View {
       Spacer(minLength: 0)
       hints([KeyHint("↩ or ⇥ Add Person", action: completeMention), KeyHint("esc Hide", action: close)])
     } else {
-      searchResults
+      browseResults
     }
-  }
-
-  @ViewBuilder private var searchResults: some View {
-    browseResults
   }
 
   /// While Focused, the panel is about the Focused Loop; switching is one deliberate step (↓ or
@@ -479,20 +515,97 @@ struct PanelView: View {
       }
       .padding(.horizontal, 22)
       .padding(.top, 22)
-      PanelLoopDetail(
-        model: model,
-        loop: loop,
-        prominent: true,
-        actions: [
-          KeyHint("⌘C Close Loop") { finishActionLoop(close: true) },
-          KeyHint("⌘O Open Anchors", action: openAnchorsOfActionLoop),
-          KeyHint("⌘E Edit", action: editActionLoop),
-        ]
-      )
+      // No scrolling: the title and the actions keep their space, a very long note gives way.
+      VStack(alignment: .leading, spacing: 20) {
+        Text(loop.title).font(.system(size: 28, weight: .semibold)).lineLimit(2).layoutPriority(2)
+        WhereILeftOffBox(loop: loop, truncates: true)
+        HStack(spacing: 8) {
+          ActionButton(hint: KeyHint("⌘C Close Loop") { finishActionLoop(close: true) }, prominent: true)
+          if !model.anchors(of: loop).isEmpty {
+            ActionButton(hint: KeyHint("⌘O Open Anchors", action: openAnchorsOfActionLoop))
+          }
+        }
+        .fixedSize()
+        .layoutPriority(2)
+      }
+      .padding(.horizontal, 22)
+      .padding(.top, 14)
+      .padding(.bottom, 22)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .overlay(alignment: .bottom) { Divider().opacity(0.5) }
-    .transition(.opacity.combined(with: .move(edge: .top)))
+    .transition(motion.slide(from: .top))
+  }
+
+  /// Everything you can do while Focused, for ⌘K. Each entry has its own key, which works without
+  /// opening the list. Let go isn't among them: it takes Unfocus first.
+  private var focusedActions: [KeyHint] {
+    guard let loop = model.focusedLoop else { return [] }
+    var actions = [KeyHint("⌘C Close Loop") { finishActionLoop(close: true) }]
+    if !model.anchors(of: loop).isEmpty {
+      actions.append(KeyHint("⌘O Open Anchors", action: openAnchorsOfActionLoop))
+    }
+    if canAddContextToFocused { actions.append(KeyHint("⌥↩ Add as Anchor", action: addContextHere)) }
+    return actions + [
+      KeyHint("⌘E Edit", action: editActionLoop),
+      KeyHint("⌘U Unfocus", action: unfocus),
+      KeyHint("↓ Switch", action: startBrowsing),
+      KeyHint("⌘↩ Capture new", action: captureTyped),
+    ]
+  }
+
+  /// ⌘K: all actions with their keys, above the footer. A click beside it closes it.
+  private var allActionsMenu: some View {
+    ZStack(alignment: .bottomTrailing) {
+      Color.clear.contentShape(Rectangle()).onTapGesture(perform: toggleActions)
+      VStack(alignment: .leading, spacing: 2) {
+        ForEach(Array(focusedActions.enumerated()), id: \.element.text) { index, item in
+          Button {
+            actionSelection = index
+            runSelectedAction()
+          } label: {
+            HStack(spacing: 24) {
+              Text(item.label ?? item.key)
+              Spacer(minLength: 0)
+              // While the list is open, ↓ moves through it, so that key isn't promised here.
+              if item.key != "↓" { KeyHints.Keycap(key: item.key) }
+            }
+            .font(.callout)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Style.rowBackground(selected: index == actionSelection))
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .onHover { if $0 { actionSelection = index } }
+          .accessibilityAddTraits(index == actionSelection ? .isSelected : [])
+        }
+      }
+      .padding(6)
+      .frame(width: 240)
+      .background(
+        RoundedRectangle(cornerRadius: Style.cardRadius).fill(Color(nsColor: .windowBackgroundColor))
+      )
+      .overlay(RoundedRectangle(cornerRadius: Style.cardRadius).strokeBorder(Color.primary.opacity(0.12)))
+      .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+      .padding(.trailing, 18)
+      .padding(.bottom, 48)
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("All actions")
+    }
+    .transition(.opacity)
+  }
+
+  private func toggleActions() {
+    actionSelection = 0
+    withAnimation(motion.snappy) { showingActions.toggle() }
+    fieldFocused = true
+  }
+
+  private func runSelectedAction() {
+    guard focusedActions.indices.contains(actionSelection) else { return }
+    let action = focusedActions[actionSelection].action
+    showingActions = false
+    action?()
   }
 
   @ViewBuilder private var browseResults: some View {
@@ -503,70 +616,24 @@ struct PanelView: View {
       Text(emptyHint)
         .foregroundStyle(.secondary)
         .padding(16)
+    } else if !results.indices.contains(selection) || (selection == 0 && nextUpShown != nil) {
+      overview
     } else {
       // List on the left, the selected Loop's details on the right: enough to get back into it.
       HStack(alignment: .top, spacing: 0) {
         VStack(alignment: .leading, spacing: 2) {
           ForEach(Array(results.enumerated()), id: \.element.id) { index, loop in
-            HStack {
-              AgingMark(aging: model.aging[loop.id])
-              VStack(alignment: .leading, spacing: 2) {
-                Text(loop.title).lineLimit(1)
-                LooseEndNote(aging: model.aging[loop.id])
-                ViaMark(loop: loop)
-              }
-              Spacer()
-              if loop.id == existingLoop?.id {
-                Text("You're here")
-                  .font(.caption2.weight(.medium))
-                  .padding(.horizontal, 6)
-                  .padding(.vertical, 2)
-                  .background(Capsule().fill(Color.primary.opacity(0.1)))
-                  .foregroundStyle(.secondary)
-              }
-              if loop.id == model.focusedLoop?.id {
-                Image(systemName: "scope").foregroundStyle(.secondary)
-              }
-              Text(Self.shortAge(model.lastEngagement(of: loop) ?? loop.capturedAt))
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Style.rowBackground(selected: index == selection))
-            .contentShape(Rectangle())
-            // A click selects, a double-click Focuses, like ↓ and ↩. The cursor stays in the field.
-            .onTapGesture(count: 2) {
-              selection = index
-              focusSelected()
-            }
-            .onTapGesture {
-              selection = index
-              fieldFocused = true
-            }
-            .help("Click to see where you left off, double-click to Focus")
+            loopRow(loop, at: index)
           }
         }
         .padding(10)
         .frame(width: Style.panelListWidth)
         Divider()
-        if results.indices.contains(selection) {
-          PanelLoopDetail(
-            model: model,
-            loop: results[selection],
-            actions: [
-              KeyHint("↩ Focus", action: focusSelected),
-              KeyHint("⌘O Open Anchors", action: openAnchorsOfActionLoop),
-              KeyHint("⌘E Edit", action: editActionLoop),
-              KeyHint("⌘C Close Loop") { finishActionLoop(close: true) },
-              KeyHint("⌘L Let go") { finishActionLoop(close: false) },
-            ]
-          )
-        } else {
-          Text("↓ or click a Loop to see where you left off").font(.callout).foregroundStyle(.tertiary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
+        PanelLoopDetail(
+          model: model,
+          loop: results[selection],
+          actions: [KeyHint("↩ Focus", action: focusSelected)] + selectedLoopActions
+        )
       }
       .frame(maxHeight: .infinity, alignment: .top)
     }
@@ -588,6 +655,133 @@ struct PanelView: View {
           KeyHint("esc Hide", action: close),
         ]
     )
+  }
+
+  /// A Loop in the panel's list. A click selects, a double-click Focuses, like ↓ and ↩. The cursor
+  /// stays in the field.
+  private func loopRow(_ loop: Loop, at index: Int) -> some View {
+    HStack(spacing: 10) {
+      AgingMark(aging: model.aging[loop.id])
+      VStack(alignment: .leading, spacing: 2) {
+        Text(loop.title).lineLimit(1)
+        LooseEndNote(aging: model.aging[loop.id])
+        ViaMark(loop: loop)
+      }
+      Spacer()
+      if loop.id == existingLoop?.id { hereBadge }
+      if loop.id == model.focusedLoop?.id {
+        Image(systemName: "scope").foregroundStyle(.secondary)
+      }
+      ageLabel(loop)
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
+    .background(Style.rowBackground(selected: index == selection))
+    .contentShape(Rectangle())
+    .onTapGesture(count: 2) {
+      selection = index
+      focusSelected()
+    }
+    .onTapGesture {
+      selection = index
+      fieldFocused = true
+    }
+    .help("Click to see where you left off, double-click to Focus")
+  }
+
+  private var hereBadge: some View {
+    Text("You're here")
+      .font(.caption2.weight(.medium))
+      .padding(.horizontal, 6)
+      .padding(.vertical, 2)
+      .background(Capsule().fill(Color.primary.opacity(0.1)))
+      .foregroundStyle(.secondary)
+  }
+
+  private func ageLabel(_ loop: Loop) -> some View {
+    Text(Self.shortAge(model.lastEngagement(of: loop) ?? loop.capturedAt))
+      .font(.caption)
+      .monospacedDigit()
+      .foregroundStyle(.tertiary)
+  }
+
+  /// What the selected Loop's keys do besides ↩ Focus.
+  private var selectedLoopActions: [KeyHint] {
+    [
+      KeyHint("⌘O Open Anchors", action: openAnchorsOfActionLoop),
+      KeyHint("⌘E Edit", action: editActionLoop),
+      KeyHint("⌘C Close Loop") { finishActionLoop(close: true) },
+      KeyHint("⌘L Let go") { finishActionLoop(close: false) },
+    ]
+  }
+
+  /// The Loose End on the Next up card: only with nothing typed, and never while a Loop is Focused.
+  private var nextUpShown: LoopAging? { text.isEmpty ? model.nextUp : nil }
+
+  /// With nothing selected: the Next up card, then the other Loops across the full width. The card
+  /// stays while it is the selected one; it has everything the detail would say.
+  private var overview: some View {
+    let rows = Array(results.enumerated().dropFirst(nextUpShown == nil ? 0 : 1))
+    return VStack(alignment: .leading, spacing: 8) {
+      if let nextUpShown { nextUpCard(nextUpShown) }
+      // The panel doesn't scroll: show as many rows as fit. ↓ still reaches the others.
+      ViewThatFits(in: .vertical) {
+        ForEach(Array((0...min(rows.count, 7)).reversed()), id: \.self) { count in
+          VStack(alignment: .leading, spacing: 2) {
+            ForEach(rows.prefix(count), id: \.element.id) { index, loop in
+              loopRow(loop, at: index)
+            }
+          }
+        }
+      }
+    }
+    .padding(10)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+
+  /// The oldest Loose End, offered as the next thing to finish. It's a suggestion, not a selection: ↩
+  /// does nothing until ↓ or a click selects it, and only then does the button show the key.
+  private func nextUpCard(_ aging: LoopAging) -> some View {
+    let loop = aging.loop
+    let selected = selection == 0
+    return VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 8) {
+        AgingMark(aging: aging)
+        Text("Next up").font(.caption.weight(.semibold)).foregroundStyle(Style.looseEnd)
+        LooseEndNote(aging: aging)
+        Spacer()
+        if loop.id == existingLoop?.id { hereBadge }
+        ageLabel(loop)
+      }
+      VStack(alignment: .leading, spacing: 2) {
+        Text(loop.title).font(.title3.weight(.semibold)).lineLimit(1)
+        ViaMark(loop: loop)
+      }
+      if let note = loop.whereILeftOff {
+        Text(note).foregroundStyle(.secondary).lineLimit(2).help(note)
+      }
+      HStack(spacing: 8) {
+        ActionButton(hint: KeyHint("↩ Focus", action: focusNextUp), showsKey: selected, prominent: true)
+        if selected { KeyHints(items: selectedLoopActions, footer: false) }
+      }
+    }
+    .padding(14)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .fixedSize(horizontal: false, vertical: true)
+    .background(
+      RoundedRectangle(cornerRadius: Style.cardRadius).fill(Color.primary.opacity(selected ? 0.1 : 0.05))
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: Style.cardRadius).strokeBorder(Style.looseEnd.opacity(selected ? 0.6 : 0.25))
+    )
+    .contentShape(RoundedRectangle(cornerRadius: Style.cardRadius))
+    .onTapGesture(count: 2, perform: focusNextUp)
+    .onTapGesture {
+      selection = 0
+      fieldFocused = true
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Next up")
   }
 
   /// Related Loops to add to instead, and a gentle note about Loose Ends. Capture still works.
@@ -725,6 +919,7 @@ struct PanelView: View {
 
   /// From the Focused Loop into the list (↓, or a click on Switch).
   private func startBrowsing() {
+    showingActions = false
     browsing = true
     selection = 0
     fieldFocused = true
@@ -864,6 +1059,13 @@ struct PanelView: View {
     return "No other Open Loops."
   }
 
+  /// The Next up card's button: Focuses it without selecting it first.
+  private func focusNextUp() {
+    guard nextUpShown != nil else { return }
+    selection = 0
+    focusSelected()
+  }
+
   private func focusSelected() {
     // ↩ only ever Focuses an existing Loop. Capturing a new one takes ⌘↩, on purpose: that bit of
     // friction keeps new Loops from being started by accident.
@@ -901,6 +1103,7 @@ struct PanelView: View {
 
   /// Shows `confirmation` above the key hints for a few seconds.
   private func confirm(_ confirmation: Confirmation) {
+    showingActions = false
     withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy) { self.confirmation = confirmation }
     let id = confirmation.id
     Task {
@@ -964,26 +1167,8 @@ struct PanelView: View {
         .padding(.vertical, 5)
         .background(Capsule().fill(Color.primary.opacity(0.06)))
         .contentShape(Capsule())
-        .onTapGesture { if !isHero { fillContextTitle(context) } }
-        .help(
-          isHero
-            ? "Where you are now."
-            : "Where you are now. ⌘↩ captures with it as the Anchor; ⇥ or a click copies its title into the field."
-        )
-        if isHero {
-          // While Focused, what's in front can join the Focused Loop as another Anchor.
-          if canAddContextToFocused {
-            KeyHints.Hint(item: KeyHint("⌥↩ Add as Anchor", action: addContextHere))
-              .font(.callout)
-              .foregroundStyle(.secondary)
-              .fixedSize()
-          } else {
-            Label("One of this Loop's Anchors", systemImage: "checkmark")
-              .font(.callout)
-              .foregroundStyle(.tertiary)
-              .fixedSize()
-          }
-        }
+        .onTapGesture { fillContextTitle(context) }
+        .help("Where you are now. ⌘↩ captures with it as the Anchor; ⇥ or a click copies its title into the field.")
         Spacer(minLength: 0)
       }
       if context.missingAccessibility {
@@ -1111,20 +1296,25 @@ struct PanelView: View {
 
   /// The text field stays the outermost view so key handlers attached by callers (arrows, ↩, ⇥)
   /// run before the field editor uses the keys itself; the icon is an overlay.
-  private func inputField(_ prompt: String, systemImage: String? = nil) -> some View {
+  /// `quiet` makes it footer-sized text.
+  private func inputField(_ prompt: String, systemImage: String? = nil, quiet: Bool = false) -> some View {
     TextField(prompt, text: $text)
       .textFieldStyle(.plain)
-      .font(.system(size: 22))
+      .font(.system(size: quiet ? 13 : 22))
       .focused($fieldFocused)
-      .padding(.leading, systemImage == nil ? 0 : 30)
+      .padding(.leading, systemImage == nil ? 0 : quiet ? 20 : 30)
       .overlay(alignment: .leading) {
         if let systemImage {
-          Image(systemName: systemImage).font(.system(size: 18, weight: .medium)).foregroundStyle(.secondary)
+          Image(systemName: systemImage)
+            .font(.system(size: quiet ? 12 : 18, weight: .medium))
+            .foregroundStyle(.secondary)
         }
       }
-      .padding(18)
+      .padding(.horizontal, quiet ? 22 : 18)
+      .padding(.vertical, quiet ? 12 : 18)
       .onKeyPress(.escape) {
-        close()
+        // esc takes back the last thing opened: ⌘K's list first, then the panel.
+        if showingActions { showingActions = false } else { close() }
         return .handled
       }
   }
